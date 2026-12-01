@@ -37,7 +37,6 @@ return static function (RectorConfigBuilder $config): RectorConfigBuilder {
             SetList::CODE_QUALITY,
             SetList::DEAD_CODE,
             SetList::TYPE_DECLARATION,
-            SetList::EARLY_RETURN,
         ])
         ->withImportNames(removeUnusedImports: true);
 };

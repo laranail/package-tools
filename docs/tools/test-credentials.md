@@ -18,7 +18,7 @@ The scanners match on two things:
 
 - **Shape:** a long string mixing case, digits and symbols.
 - **Name:** any literal assigned to something called `password`, `secret` or `token`, however
-  weak, and the password in a URL such as `mysql://admin:…@db.example.com`.
+  weak, and the password in a URL such as `mysql://admin:<password>@db.example.com`.
 
 A value generated when the suite runs never reaches the repository, so there is nothing to
 report.
@@ -118,6 +118,43 @@ it('names every generated credential with a single word', function (): void {
 suite because a path was wrong. The failure message names the file, line and rule, and only the
 first two characters of the value, because it lands in CI logs.
 
+### Test configuration files
+
+Both assertions above read PHP source. A credential written into a test's **configuration** is a
+third place, and neither can see it: they never open those files, and their name pattern does not
+match `APP_KEY`. Add a third test:
+
+```php
+it('keeps literal credentials out of the test configuration', function (): void {
+    $this->assertNoCredentialLiteralsInConfig(dirname(__DIR__));
+});
+```
+
+It reads `phpunit.xml`, `phpunit.xml.dist` and `.env.testing` under each directory it is given, and
+reports any `<env name="..." value="..."/>` element or `NAME=value` line whose **name** ends in
+`KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `DSN`, `CREDENTIAL` or `CREDENTIALS`.
+
+It leaves alone a value that announces itself as no credential: the empty string, `null`, `true`,
+`false`, `testing`, `local`, `sync`, `array`, `none`, `memory`, `:memory:`, `changeme`, `secret`
+and `password`. Anything else under such a name is reported.
+
+Exempt a deliberate fixed value with the same marker the source rules use, on the line **above**:
+
+```xml
+<!-- @credential-literal-exempt: RFC 7677 test vector -->
+<env name="SCRAM_SECRET" value="QSXCR+Q6sek8bf92"/>
+```
+
+Like the others it asserts the size of what it inspected -- a run that finds no configuration file
+at all fails rather than reporting a clean repository -- and it never prints the value it found.
+
+> **This closed a real gap, and every existing guard reported clean throughout.** Four repositories
+> already running `assertNoLiteralCredentialsIn()` -- this one, `console`, `toolkit` and
+> `watchtower` -- each set an `APP_KEY` literal in `phpunit.xml`, and all four were green. The rules
+> were working exactly as written; the file was simply not in the set they read. A guard cannot
+> report on a file it never opens, so the question to ask of one is not whether it passes but what
+> it counted.
+
 ## Deliberate fixed values
 
 Some tests must hold a value exactly:
@@ -184,9 +221,10 @@ python3 scripts/verify-credential-guard-copies.py --from-checkout ../ --from-che
 
 ## Limits
 
-The guard reads PHP source only. Credentials in `phpunit.xml`, `.env.testing` or a workflow file
-are outside it. Keep those to values that are not secrets, such as a disposable CI database's
-password.
+The three assertions cover PHP source, `phpunit.xml`, `phpunit.xml.dist` and `.env.testing`. A
+credential in a **workflow file** is still outside all of them. Keep those to values that are not
+secrets, such as a disposable CI database's password -- which has to be a literal, because GitHub
+starts service containers before any step runs.
 
 ---
 
