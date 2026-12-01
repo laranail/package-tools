@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at all rather than reporting a clean repository. `CredentialLiterals` is untouched, so the four
   repositories mirroring it need no change.
 
+- `laranail-test-db` takes `command`: a list run instead of Pest or PHPUnit, with the same variables
+  and `args`, for a package that isolates its own runs (laranail/tenancy-boilerplate's
+  `composer test`, which gives each run and each worker a database of its own). `group` must be
+  `null` with it, and a first word of `php` is the PHP running the helper.
+
 ### Fixed
 
 - `laranail-test-db` refuses a `project` prefix longer than 8 characters when `mysql` is a connection, and
