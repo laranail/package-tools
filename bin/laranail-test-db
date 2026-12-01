@@ -44,6 +44,9 @@ declare(strict_types=1);
 /** Laravel connection name => dbpantry engine. */
 const ENGINES = ['pgsql' => 'pg', 'mysql' => 'mysql', 'mariadb' => 'mariadb'];
 
+/** The longest project prefix a MySQL user name can hold: 32 - strlen('_r12345678_user_readonly'). */
+const MYSQL_PROJECT_MAX = 8;
+
 /** The variables a run gets when the package names none: Laravel's own. */
 const DEFAULT_ENV = [
     'DB_CONNECTION' => '{connection}',
@@ -127,6 +130,19 @@ function config(string $root): array
                 fail("with together, every env name must contain {CONNECTION} (or {connection}, {engine}); {$name} does not");
             }
         }
+    }
+
+    // MySQL caps a user name at 32 characters, and dbpantry names the read-only user
+    // <project>_r<8 hex>_user_readonly: 24 characters after the prefix. A longer prefix fails in
+    // dbpantry's new-project as "provisioning failed on mysql; is it running?", which says nothing
+    // about the name, so refuse it here. MariaDB allows 80.
+    if (in_array('mysql', $connections, true) && strlen($project) > MYSQL_PROJECT_MAX) {
+        fail(sprintf(
+            'project "%s" is %d characters; with mysql it may have at most %d (MySQL user names stop at 32, and dbpantry adds _r<8 hex>_user_readonly). Set a shorter extra.laranail.test-db.project',
+            $project,
+            strlen($project),
+            MYSQL_PROJECT_MAX,
+        ));
     }
 
     return [

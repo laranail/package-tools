@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `laranail-test-db` refuses a `project` prefix longer than 8 characters when `mysql` is a connection, and
+  says why: MySQL stops a user name at 32 characters and dbpantry names the read-only user
+  `<project>_r<8 hex>_user_readonly`. dbpantry's `new-project` failed on such a name with "provisioning
+  failed on mysql; is it running?", which sent the laranail/impersonator and laranail/waitlist-kit
+  rollouts looking at the fixture instead of the name.
 - **The shared Rector preset could not be loaded.** `presets/rector.php` enabled
   `SetList::EARLY_RETURN`, which Rector 2.9.0 removed, so applying the preset threw
   `Undefined constant` and the first package to adopt it would have failed before a line was

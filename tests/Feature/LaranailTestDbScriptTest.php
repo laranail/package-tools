@@ -183,6 +183,28 @@ it('refuses an unknown connection', function (): void {
         ->and($process->getErrorOutput())->toContain('unknown connection "sqlite"');
 });
 
+it('refuses a project prefix too long for a MySQL user name, before touching dbpantry', function (): void {
+    // MySQL caps a user name at 32 characters, and dbpantry's longest is <project>_r<8 hex>_user_readonly.
+    [$world, $pantry, $consumer] = laranailTestDbWorld(['connections' => ['pgsql', 'mysql'], 'project' => 'impersonator']);
+
+    $process = laranailTestDb($consumer);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('project "impersonator" is 12 characters; with mysql it may have at most 8')
+        ->and(file_exists($pantry . '/calls.log'))->toBeFalse();
+});
+
+it('accepts an eight-character prefix with MySQL, and a longer one without it', function (): void {
+    [, , $mysql] = laranailTestDbWorld(['connections' => ['mysql'], 'project' => 'imperson']);
+    [, , $pgsql] = laranailTestDbWorld(['connections' => ['pgsql'], 'project' => 'impersonator']);
+
+    $withMysql = laranailTestDb($mysql);
+    $without = laranailTestDb($pgsql);
+
+    expect($withMysql->getExitCode())->toBe(0, $withMysql->getErrorOutput())
+        ->and($without->getExitCode())->toBe(0, $without->getErrorOutput());
+});
+
 it('refuses when dbpantry publishes no host port', function (): void {
     [, , $consumer] = laranailTestDbWorld(['connections' => ['pgsql']]);
 
