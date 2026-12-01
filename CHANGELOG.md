@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `AssertsNoLiteralCredentials::assertNoCredentialLiteralsInConfig()` fails on a credential written
+  into `phpunit.xml`, `phpunit.xml.dist` or `.env.testing`. The PHP-source rules never read those
+  files and their name pattern never matched `APP_KEY`, so a literal in a test config was invisible
+  to the guard that exists to find exactly that -- and this package's own `phpunit.xml` carried one,
+  as did `console`, `toolkit` and `watchtower`. The check honours the `@credential-literal-exempt`
+  marker on the line above, never prints the value it found, and fails when it inspected no config
+  at all rather than reporting a clean repository. `CredentialLiterals` is untouched, so the four
+  repositories mirroring it need no change.
+
+### Fixed
+
+- This package's `phpunit.xml` no longer sets an `APP_KEY` literal; nothing read it.
+
 ## [0.1.15] - 2026-11-18
 
 ### Added
