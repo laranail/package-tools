@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-12-01
+
 ### Added
 
 - `AssertsNoLiteralCredentials::assertNoCredentialLiteralsInConfig()` fails on a credential written
@@ -17,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marker on the line above, never prints the value it found, and fails when it inspected no config
   at all rather than reporting a clean repository. `CredentialLiterals` is untouched, so the four
   repositories mirroring it need no change.
+
+### Changed
+
+- The dist archive no longer ships `scripts/` (Simtabi's GitHub administration scripts), so
+  `vendor/laranail/package-tools/scripts/` disappears on update. Nothing read them from there: CI
+  runs them from a checkout of this repository, and `export-ignore` governs only the archive
+  (#110; 393 archive entries before, 381 after).
 
 ### Fixed
 
@@ -791,7 +800,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Initial public release.
 
-[Unreleased]: https://github.com/laranail/package-tools/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/laranail/package-tools/compare/v0.1.16...HEAD
+[0.1.16]: https://github.com/laranail/package-tools/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/laranail/package-tools/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/laranail/package-tools/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/laranail/package-tools/compare/v0.1.12...v0.1.13
