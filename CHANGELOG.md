@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `laranail-test-db` takes `principal: creator`: a PostgreSQL role with `LOGIN CREATEDB CREATEROLE
+  NOSUPERUSER`, for a suite that asserts it runs as a restricted admin (db-console-webui's live
+  tests). The helper asks dbpantry's `new-project` for it with `CREATOR=1` and reads it from
+  `endpoints` as role `creator`. It refuses the principal with any connection but `pgsql`, and
+  refuses by name a dbpantry that does not report the role.
+
 ## [0.1.16] - 2026-12-01
 
 ### Added

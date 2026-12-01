@@ -25,7 +25,8 @@ declare(strict_types=1);
  *         "command": ["composer", "test"],     run this instead of vendor/bin/pest (needs group null);
  *                                              a first word of php is this PHP
  *         "project": "settings",               the database name prefix (default: the package name)
- *         "principal": "app",                  app (the project's owner role) or admin (the engine's)
+ *         "principal": "app",                  app (the project's owner role), admin (the engine's), or
+ *                                              creator (pgsql only: a role with CREATEDB CREATEROLE)
  *         "together": false,                   true: one run with every connection's variables at once
  *         "env": {"DB_PORT": "{port}"}         the variables a run gets (default: DB_CONNECTION, DB_HOST,
  *                                              DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD); names and
@@ -45,6 +46,13 @@ declare(strict_types=1);
 
 /** Laravel connection name => dbpantry engine. */
 const ENGINES = ['pgsql' => 'pg', 'mysql' => 'mysql', 'mariadb' => 'mariadb'];
+
+/**
+ * The principals a run may connect as: app (the project's owner), admin (the engine's superuser) and
+ * creator (a PostgreSQL role with LOGIN CREATEDB CREATEROLE NOSUPERUSER, which dbpantry provisions
+ * with `make new-project CREATOR=1` and reports as role creator).
+ */
+const PRINCIPALS = ['app', 'admin', 'creator'];
 
 /** The longest project prefix a MySQL user name can hold: 32 - strlen('_r12345678_user_readonly'). */
 const MYSQL_PROJECT_MAX = 8;
@@ -125,8 +133,13 @@ function config(string $root): array
         }
     }
     $principal = $block['principal'] ?? 'app';
-    if (! in_array($principal, ['app', 'admin'], true)) {
-        fail('extra.laranail.test-db.principal must be app or admin');
+    if (! in_array($principal, PRINCIPALS, true)) {
+        fail('extra.laranail.test-db.principal must be app, admin or creator');
+    }
+    // dbpantry provisions the creator role on PostgreSQL only: MySQL has no CREATEROLE, and the
+    // grants a restricted MySQL admin needs would change the fixture every other suite shares.
+    if ($principal === 'creator' && array_diff($connections, ['pgsql']) !== []) {
+        fail('principal creator is PostgreSQL only; connections must be ["pgsql"]');
     }
     $together = $block['together'] ?? false;
     if (! is_bool($together)) {
@@ -231,7 +244,8 @@ function provision(string $pantry, array $config): array
     make($pantry, 'fixture-up', 'PROFILES=' . $profiles);
     foreach (explode(',', $profiles) as $engine) {
         say("creating {$run} on {$engine}");
-        make($pantry, 'new-project', 'NAME=' . $run, 'ENGINE=' . $engine, 'FIXTURE=1');
+        $creator = $config['principal'] === 'creator' ? ['CREATOR=1'] : [];
+        make($pantry, 'new-project', 'NAME=' . $run, 'ENGINE=' . $engine, 'FIXTURE=1', ...$creator);
     }
 
     $document = json_decode(make($pantry, 'endpoints', 'OUTPUT=json', 'PROFILES=' . $profiles, 'PROJECT=' . $run, 'FIXTURE=1'), true);
@@ -261,9 +275,11 @@ function provision(string $pantry, array $config): array
         $secret = is_string($chosen['password_file'] ?? null) ? $chosen['password_file'] : '';
         $secret = $pantry . '/secrets/' . preg_replace('#^/run/secrets/#', '', $secret);
         if (! is_string($chosen['user'] ?? null)) {
-            fail($config['principal'] === 'admin'
-                ? "dbpantry's endpoints name no admin user for {$engine}; principal admin needs a dbpantry that reports it"
-                : "no {$engine} project {$run} in dbpantry's fixture");
+            fail(match ($config['principal']) {
+                'admin'   => "dbpantry's endpoints name no admin user for {$engine}; principal admin needs a dbpantry that reports it",
+                'creator' => "dbpantry's endpoints report no creator principal for {$engine} project {$run}; principal creator needs a dbpantry whose new-project takes CREATOR=1",
+                default   => "no {$engine} project {$run} in dbpantry's fixture",
+            });
         }
         if (! is_readable($secret)) {
             fail("no password file for the {$config['principal']} principal on {$engine} (looked for {$secret})");

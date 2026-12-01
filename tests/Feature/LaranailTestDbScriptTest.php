@@ -21,13 +21,13 @@ function laranailTestDbWorld(array $testDb): array
 
     // The fake dbpantry: every target goes to fake.php, which logs the call, writes a project's
     // password file where new-project would (secrets/fixture/ under FIXTURE=1) and answers endpoints.
-    file_put_contents($pantry . '/Makefile', "PHP ?= php\nfixture-up fixture-down new-project endpoints:\n\t@\$(PHP) fake.php \$@ '\$(PROFILES)' '\$(NAME)' '\$(ENGINE)' '\$(PROJECT)' '\$(FIXTURE)'\n");
+    file_put_contents($pantry . '/Makefile', "PHP ?= php\nfixture-up fixture-down new-project endpoints:\n\t@\$(PHP) fake.php \$@ '\$(PROFILES)' '\$(NAME)' '\$(ENGINE)' '\$(PROJECT)' '\$(FIXTURE)' '\$(CREATOR)'\n");
     file_put_contents($pantry . '/fake.php', <<<'PHP'
         <?php
-        [, $target, $profiles, $name, $engine, $project, $fixture] = $argv;
+        [, $target, $profiles, $name, $engine, $project, $fixture, $creator] = $argv;
         $call = match ($target) {
             'fixture-up' => "fixture-up {$profiles}",
-            'new-project' => "new-project {$name} {$engine} {$fixture}",
+            'new-project' => "new-project {$name} {$engine} {$fixture}" . ($creator === '1' ? ' creator' : ''),
             'endpoints' => "endpoints {$profiles} {$project} {$fixture}",
             default => $target,
         };
@@ -39,6 +39,11 @@ function laranailTestDbWorld(array $testDb): array
         }
         if ($target === 'new-project') {
             file_put_contents(__DIR__ . "/secrets/fixture/{$engine}_{$name}_user_password.txt", "pw-{$name}-{$engine}\n");
+            // CREATOR=1 adds the PostgreSQL creator role, unless this fake plays a dbpantry
+            // that predates it and ignores the variable.
+            if ($creator === '1' && $engine === 'pg' && getenv('FAKE_NO_CREATOR') === false) {
+                file_put_contents(__DIR__ . "/secrets/fixture/{$engine}_{$name}_user_creator_password.txt", "creator-{$name}-{$engine}\n");
+            }
         }
         if ($target === 'endpoints') {
             $endpoints = [];
@@ -51,6 +56,10 @@ function laranailTestDbWorld(array $testDb): array
                         ['role' => 'app', 'user' => "{$project}_user", 'password_file' => "/run/secrets/fixture/{$e}_{$project}_user_password.txt"],
                     ],
                 ];
+                // dbpantry reports the creator only for a project provisioned with it.
+                if (is_file(__DIR__ . "/secrets/fixture/{$e}_{$project}_user_creator_password.txt")) {
+                    $endpoints[array_key_last($endpoints)]['principals'][] = ['role' => 'creator', 'user' => "{$project}_user_creator", 'password_file' => "/run/secrets/fixture/{$e}_{$project}_user_creator_password.txt"];
+                }
             }
             echo json_encode(['fixture' => true, 'endpoints' => $endpoints]);
         }
@@ -392,6 +401,56 @@ it('refuses principal admin when dbpantry names no admin user', function (): voi
 
     expect($process->getExitCode())->toBe(1)
         ->and($process->getErrorOutput())->toContain('name no admin user for pg');
+});
+
+it('connects as the creator role with principal creator, and asks dbpantry to provision it', function (): void {
+    [, $pantry, $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'principal' => 'creator']);
+
+    $process = laranailTestDb($consumer);
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput());
+    preg_match('/DB_DATABASE=(shop_r[0-9a-f]{8})/', $process->getOutput(), $m);
+    $run = $m[1] ?? 'none';
+    expect($process->getOutput())->toContain("DB_USERNAME={$run}_user_creator DB_PASSWORD=creator-{$run}-pg")
+        ->and(file($pantry . '/calls.log', FILE_IGNORE_NEW_LINES))->toContain("new-project {$run} pg 1 creator");
+});
+
+it('asks for no creator role unless principal creator is chosen', function (): void {
+    [, $pantry, $consumer] = laranailTestDbWorld(['connections' => ['pgsql']]);
+
+    laranailTestDb($consumer);
+
+    expect(implode("\n", file($pantry . '/calls.log', FILE_IGNORE_NEW_LINES)))->not->toContain('creator');
+});
+
+it('refuses principal creator when dbpantry reports no creator role', function (): void {
+    [, , $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'principal' => 'creator']);
+
+    $process = laranailTestDb($consumer, [], ['FAKE_NO_CREATOR' => '1']);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('report no creator principal for pg')
+        ->and($process->getErrorOutput())->toContain('CREATOR=1')
+        ->and($process->getOutput())->toBe('');
+});
+
+it('refuses principal creator with a connection other than pgsql', function (): void {
+    [, $pantry, $consumer] = laranailTestDbWorld(['connections' => ['mysql', 'pgsql'], 'principal' => 'creator', 'project' => 'shop']);
+
+    $process = laranailTestDb($consumer);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('principal creator is PostgreSQL only')
+        ->and(is_file($pantry . '/calls.log'))->toBeFalse();
+});
+
+it('refuses an unknown principal and names the three it takes', function (): void {
+    [, , $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'principal' => 'root']);
+
+    $process = laranailTestDb($consumer);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('must be app, admin or creator');
 });
 
 it('masks every password-bearing template in env', function (): void {
