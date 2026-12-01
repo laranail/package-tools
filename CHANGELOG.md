@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The shared Rector preset could not be loaded.** `presets/rector.php` enabled
+  `SetList::EARLY_RETURN`, which Rector 2.9.0 removed, so applying the preset threw
+  `Undefined constant` and the first package to adopt it would have failed before a line was
+  inspected. It had no consumers yet, which is the only reason nothing broke. No rules are lost:
+  upstream moved all early-return rules into `CODE_QUALITY`, which the preset already enables.
 - This package's `phpunit.xml` no longer sets an `APP_KEY` literal; nothing read it.
 
 ## [0.1.15] - 2026-11-18
