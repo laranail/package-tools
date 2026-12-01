@@ -28,7 +28,7 @@ Name the connections, in the order they run, in the package's `composer.json`:
 | `group` = `null` | no | run every test (or only `args`), with no `--group` |
 | `args` | no | arguments always passed to the runner, before the ones you give after `--` |
 | `command` | no | a list run instead of Pest or PHPUnit, e.g. `["composer", "test"]`; needs `group: null`, a first word of `php` is the PHP running the helper |
-| `principal` | no | `app` (the project's owner role, the default) or `admin` (the engine's superuser) |
+| `principal` | no | `app` (the project's owner role, the default), `admin` (the engine's superuser), or `creator` (PostgreSQL only: a role with `CREATEDB CREATEROLE`, no superuser) |
 | `together` | no | `true`: one run that gets every connection's variables at once |
 | `env` | no | the variables a run gets, as `NAME: template`; default is Laravel's `DB_*` set |
 
@@ -79,7 +79,15 @@ engine's variables stay apart in the one run; the helper refuses a name that doe
 ```
 
 `principal: admin` needs a dbpantry whose `endpoints` names each engine's admin user; until then the
-helper refuses it and says so. `env` masks every variable whose template holds `{password}` unless
+helper refuses it and says so.
+
+`principal: creator` is for a suite that must run as a restricted admin: a role that can create
+databases and roles but is not a superuser, as `CREATE ROLE … LOGIN CREATEDB CREATEROLE NOSUPERUSER`
+makes it. The helper passes `CREATOR=1` to dbpantry's `new-project`, which then provisions
+`<project>_r<8 hex>_user_creator` beside the owner role and reports it in `endpoints` as role
+`creator`. It is PostgreSQL only, so `connections` must be `["pgsql"]`; a dbpantry that does not
+report the role is refused by name. MySQL has no `CREATEROLE`, and a restricted MySQL admin would
+need settings (such as `sql_require_primary_key`) that change the fixture every other suite shares. `env` masks every variable whose template holds `{password}` unless
 `--reveal` is given.
 
 ## Running it
