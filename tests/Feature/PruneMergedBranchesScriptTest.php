@@ -11,13 +11,37 @@ use Symfony\Component\Process\Process;
  * branches are deleted in the bare repository itself, so it is the script's own `fetch --prune`
  * that discovers them gone.
  */
+
+/**
+ * The environment every git call here runs in: no global or system config, and none passed down
+ * through GIT_CONFIG_PARAMETERS or GIT_CONFIG_COUNT either, so a developer's own settings (such as
+ * safe.bareRepository=explicit, which refuses the bare remote) cannot change a result. Process
+ * removes a variable set to false.
+ *
+ * @return array<string, string|false>
+ */
+function pruneEnv(): array
+{
+    $env = [
+        'GIT_CONFIG_GLOBAL'     => '/dev/null',
+        'GIT_CONFIG_NOSYSTEM'   => '1',
+        'GIT_CONFIG_PARAMETERS' => false,
+        'GIT_CONFIG_COUNT'      => false,
+    ];
+    foreach (array_keys(getenv()) as $name) {
+        if (preg_match('/^GIT_CONFIG_(KEY|VALUE)_\d+$/', $name) === 1) {
+            $env[$name] = false;
+        }
+    }
+
+    return $env;
+}
+
 function pruneGit(string $dir, string ...$args): string
 {
-    $process = new Process(['git', '-C', $dir, ...$args], null, [
-        'GIT_CONFIG_GLOBAL'   => '/dev/null',
-        'GIT_CONFIG_NOSYSTEM' => '1',
-        'GIT_AUTHOR_NAME'     => 'Test', 'GIT_AUTHOR_EMAIL' => 'test@example.invalid',
-        'GIT_COMMITTER_NAME'  => 'Test', 'GIT_COMMITTER_EMAIL' => 'test@example.invalid',
+    $process = new Process(['git', '-C', $dir, ...$args], null, pruneEnv() + [
+        'GIT_AUTHOR_NAME'    => 'Test', 'GIT_AUTHOR_EMAIL' => 'test@example.invalid',
+        'GIT_COMMITTER_NAME' => 'Test', 'GIT_COMMITTER_EMAIL' => 'test@example.invalid',
     ]);
     $process->mustRun();
 
@@ -42,8 +66,8 @@ function pruneRepository(): string
     $bare = $root . '/remote.git';
     $work = $root . '/work';
 
-    (new Process(['git', 'init', '--quiet', '--bare', '-b', 'main', $bare]))->mustRun();
-    (new Process(['git', 'init', '--quiet', '-b', 'main', $work]))->mustRun();
+    (new Process(['git', 'init', '--quiet', '--bare', '-b', 'main', $bare], null, pruneEnv()))->mustRun();
+    (new Process(['git', 'init', '--quiet', '-b', 'main', $work], null, pruneEnv()))->mustRun();
     pruneGit($work, 'remote', 'add', 'origin', $bare);
     pruneCommit($work, 'README');
     pruneGit($work, 'push', '--quiet', '-u', 'origin', 'main');
@@ -71,10 +95,7 @@ function pruneRepository(): string
 
 function runPrune(string $work, bool $apply): Process
 {
-    $process = new Process(['bash', dirname(__DIR__, 2) . '/scripts/prune-merged-branches.sh', $work, ...($apply ? ['--apply'] : [])], null, [
-        'GIT_CONFIG_GLOBAL'   => '/dev/null',
-        'GIT_CONFIG_NOSYSTEM' => '1',
-    ]);
+    $process = new Process(['bash', dirname(__DIR__, 2) . '/scripts/prune-merged-branches.sh', $work, ...($apply ? ['--apply'] : [])], null, pruneEnv());
     $process->run();
 
     return $process;
