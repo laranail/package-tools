@@ -44,6 +44,22 @@ trait AssertsNoLiteralCredentials
     public const string CREDENTIAL_LITERAL_EXEMPTION = CredentialLiterals::EXEMPTION;
 
     /**
+     * Env names whose value is a credential wherever one appears in a test config.
+     *
+     * Deliberately wider than {@see CredentialLiterals}' PHP-source rules, which match
+     * `password|passwd|secret|token|api_key|private_key` and so do **not** match `APP_KEY`. In PHP
+     * source a bare `*_KEY` is often innocent -- a cache key, a route key, an array key -- and
+     * widening the shared rules there would both add noise and force a RULES_VERSION bump into
+     * every local copy. An env name in a test config carries no such ambiguity, so this assertion
+     * keeps its own set rather than changing rules four other repositories mirror.
+     */
+    private const string CONFIG_CREDENTIAL_NAMES = '/(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|DSN|CREDENTIALS?)$/i';
+
+    /** Values that announce themselves as no credential at all. */
+    private const array CONFIG_HARMLESS = ['', 'null', 'true', 'false', 'testing', 'local', 'sync',
+        'array', 'none', 'memory', ':memory:', 'changeme', 'secret', 'password'];
+
+    /**
      * Assert that no PHP file under $dirs holds a literal credential. What counts as one is
      * {@see CredentialLiterals::in()}.
      *
@@ -114,22 +130,6 @@ trait AssertsNoLiteralCredentials
     }
 
     /**
-     * Env names whose value is a credential wherever one appears in a test config.
-     *
-     * Deliberately wider than {@see CredentialLiterals}' PHP-source rules, which match
-     * `password|passwd|secret|token|api_key|private_key` and so do **not** match `APP_KEY`. In PHP
-     * source a bare `*_KEY` is often innocent -- a cache key, a route key, an array key -- and
-     * widening the shared rules there would both add noise and force a RULES_VERSION bump into
-     * every local copy. An env name in a test config carries no such ambiguity, so this assertion
-     * keeps its own set rather than changing rules four other repositories mirror.
-     */
-    private const string CONFIG_CREDENTIAL_NAMES = '/(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|DSN|CREDENTIALS?)$/i';
-
-    /** Values that announce themselves as no credential at all. */
-    private const array CONFIG_HARMLESS = ['', 'null', 'true', 'false', 'testing', 'local', 'sync',
-        'array', 'none', 'memory', ':memory:', 'changeme', 'secret', 'password'];
-
-    /**
      * Assert that no test *config* under $roots sets a credential-named value to a literal.
      *
      * The gap this closes: every credential literal found across laranail on 2026-11-30 -- 7 of
@@ -183,9 +183,9 @@ trait AssertsNoLiteralCredentials
         ));
 
         Assert::assertSame([], $offenders, sprintf(
-            "These test configs hold a literal credential, which secret scanning reports as a leak and "
-            . "which no source scan sees. Generate the value at run time -- in defineEnvironment() for a "
-            . "package, in the TestCase for an application -- or mark a deliberate fixed value with %s "
+            'These test configs hold a literal credential, which secret scanning reports as a leak and '
+            . 'which no source scan sees. Generate the value at run time -- in defineEnvironment() for a '
+            . 'package, in the TestCase for an application -- or mark a deliberate fixed value with %s '
             . "and a reason:\n  %s",
             self::CREDENTIAL_LITERAL_EXEMPTION,
             implode("\n  ", $offenders),

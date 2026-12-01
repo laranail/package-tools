@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\AssertionFailedError;
-use Simtabi\Laranail\Package\Tools\Testing\AssertsNoLiteralCredentials;
 use Simtabi\Laranail\Package\Tools\Testing\CredentialLiterals;
+use Simtabi\Laranail\Package\Tools\Testing\AssertsNoLiteralCredentials;
 
 uses(AssertsNoLiteralCredentials::class);
 
@@ -69,7 +69,7 @@ afterAll(function (): void {
 
 it('passes a config that sets no credential', function (): void {
     $dir = configFixtureDir(['phpunit.xml' => phpunitConfig(
-        configEnv('APP_ENV', 'testing') . configEnv('DB_CONNECTION', 'sqlite')
+        configEnv('APP_ENV', 'testing') . configEnv('DB_CONNECTION', 'sqlite'),
     )]);
 
     $this->assertNoCredentialLiteralsInConfig($dir);
@@ -77,7 +77,7 @@ it('passes a config that sets no credential', function (): void {
 
 it('fails on an APP_KEY literal, which the PHP-source rules do not match', function (): void {
     $dir = configFixtureDir(['phpunit.xml' => phpunitConfig(
-        configEnv('APP_KEY', 'base64:' . base64_encode(random_bytes(32)))
+        configEnv('APP_KEY', 'base64:' . base64_encode(random_bytes(32))),
     )]);
 
     expect(fn () => $this->assertNoCredentialLiteralsInConfig($dir))
@@ -106,7 +106,7 @@ it('never prints the value it found', function (): void {
 
 it('accepts a value that announces itself as no credential', function (): void {
     $dir = configFixtureDir(['phpunit.xml' => phpunitConfig(
-        configEnv('DB_PASSWORD', '') . configEnv('REDIS_PASSWORD', 'null')
+        configEnv('DB_PASSWORD', '') . configEnv('REDIS_PASSWORD', 'null'),
     )]);
 
     $this->assertNoCredentialLiteralsInConfig($dir);
