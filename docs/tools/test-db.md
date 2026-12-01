@@ -27,6 +27,7 @@ Name the connections, in the order they run, in the package's `composer.json`:
 | `project` | no | the database name prefix (default: the package name, lowercased, `_` for other characters); at most 8 characters when `mysql` is a connection |
 | `group` = `null` | no | run every test (or only `args`), with no `--group` |
 | `args` | no | arguments always passed to the runner, before the ones you give after `--` |
+| `command` | no | a list run instead of Pest or PHPUnit, e.g. `["composer", "test"]`; needs `group: null`, a first word of `php` is the PHP running the helper |
 | `principal` | no | `app` (the project's owner role, the default) or `admin` (the engine's superuser) |
 | `together` | no | `true`: one run that gets every connection's variables at once |
 | `env` | no | the variables a run gets, as `NAME: template`; default is Laravel's `DB_*` set |
@@ -34,6 +35,16 @@ Name the connections, in the order they run, in the package's `composer.json`:
 With `mysql` among the connections, the prefix may have at most 8 characters. MySQL stops a user
 name at 32, and dbpantry names a run's read-only user `<project>_r<8 hex>_user_readonly`; the helper
 refuses a longer prefix before it starts the fixture. MariaDB allows 80, and PostgreSQL 63.
+
+A package that already isolates its own runs names its command instead of the test runner. It gets
+the same variables and `args`; `--group` belongs to the runner, so `group` must be `null`:
+
+```json
+"connections": ["pgsql"],
+"group": null,
+"principal": "admin",
+"command": ["composer", "test"]
+```
 
 ## Variable templates
 
