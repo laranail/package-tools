@@ -329,6 +329,42 @@ it('refuses together when a variable name does not name its connection', functio
         ->and($process->getErrorOutput())->toContain('every env name must contain {CONNECTION}');
 });
 
+it('runs the configured command instead of the test runner, with the same variables and args', function (): void {
+    // laranail/tenancy-boilerplate isolates its own runs through `composer test` (artisan test:isolated),
+    // so the helper runs that command rather than vendor/bin/pest. `php` is this PHP.
+    [, , $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'group' => null, 'command' => ['php', 'own-runner.php'], 'args' => ['--serial']]);
+    file_put_contents($consumer . '/own-runner.php', <<<'PHP'
+        <?php
+        echo 'OWN ', getenv('DB_CONNECTION'), ' ', getenv('DB_PORT'), ' ARGS=', implode(' ', array_slice($argv, 1)), "\n";
+        PHP);
+
+    $process = laranailTestDb($consumer, ['--', '--ci']);
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+        ->and($process->getOutput())->toContain('OWN pgsql 55000 ARGS=--serial --ci')
+        ->not->toContain('DB_CONNECTION=')
+        ->and($process->getErrorOutput())->toContain('own-runner.php on pgsql');
+});
+
+it('refuses a command together with a group, which only the test runner understands', function (): void {
+    [$world, $pantry, $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'command' => ['composer', 'test']]);
+
+    $process = laranailTestDb($consumer);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('extra.laranail.test-db.command replaces the test runner, so group must be null')
+        ->and(file_exists($pantry . '/calls.log'))->toBeFalse();
+});
+
+it('refuses a command that is not a non-empty list of strings', function (): void {
+    [, , $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'group' => null, 'command' => 'composer test']);
+
+    $process = laranailTestDb($consumer);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('extra.laranail.test-db.command must be a non-empty list of strings');
+});
+
 it('runs every test with group null, and passes the configured args first', function (): void {
     [, , $consumer] = laranailTestDbWorld(['connections' => ['pgsql'], 'group' => null, 'args' => ['tests/Feature/SchemaTest.php']]);
 

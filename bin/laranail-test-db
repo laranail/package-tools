@@ -22,6 +22,8 @@ declare(strict_types=1);
  *         "connections": ["mysql", "pgsql"],   required: Laravel connection names, run in this order
  *         "group": "database",                 the test group (default: database; null runs every test)
  *         "args": ["tests/Feature/A.php"],     arguments always passed to the runner, before yours
+ *         "command": ["composer", "test"],     run this instead of vendor/bin/pest (needs group null);
+ *                                              a first word of php is this PHP
  *         "project": "settings",               the database name prefix (default: the package name)
  *         "principal": "app",                  app (the project's owner role) or admin (the engine's)
  *         "together": false,                   true: one run with every connection's variables at once
@@ -71,7 +73,7 @@ function say(string $message): void
 /**
  * The test-db block of the consuming package's composer.json.
  *
- * @return array{connections: list<string>, group: ?string, args: list<string>, project: string, principal: string, together: bool, env: array<string, string>}
+ * @return array{connections: list<string>, group: ?string, args: list<string>, command: ?list<string>, project: string, principal: string, together: bool, env: array<string, string>}
  */
 function config(string $root): array
 {
@@ -109,6 +111,18 @@ function config(string $root): array
     $args = $block['args'] ?? [];
     if (! is_array($args) || array_filter($args, static fn (mixed $a): bool => ! is_string($a)) !== []) {
         fail('extra.laranail.test-db.args must be a list of strings');
+    }
+    // command: a package that isolates its own runs (tenancy-boilerplate's artisan test:isolated)
+    // names that instead of the test runner. --group is the runner's flag, so it cannot apply.
+    $command = $block['command'] ?? null;
+    if ($command !== null) {
+        if (! is_array($command) || $command === [] || ! array_is_list($command)
+            || array_filter($command, static fn (mixed $c): bool => ! is_string($c) || $c === '') !== []) {
+            fail('extra.laranail.test-db.command must be a non-empty list of strings, e.g. ["composer", "test"]');
+        }
+        if ($group !== null) {
+            fail('extra.laranail.test-db.command replaces the test runner, so group must be null; put arguments in args');
+        }
     }
     $principal = $block['principal'] ?? 'app';
     if (! in_array($principal, ['app', 'admin'], true)) {
@@ -149,6 +163,7 @@ function config(string $root): array
         'connections' => $connections,
         'group'       => $group,
         'args'        => array_values($args),
+        'command'     => $command,
         // new-project allows 63 characters; leave room for _r + 8 hex.
         'project'   => substr($project, 0, 52),
         'principal' => $principal,
@@ -368,9 +383,18 @@ if ($command === 'env') {
 }
 
 [$run, $values] = provision($pantry, $config);
-$binary = runner($root);
 $runnerArgs = array_merge($config['group'] === null ? [] : ['--group=' . $config['group']], $config['args'], $args);
-$scope = $config['group'] === null ? 'tests' : "{$config['group']} group";
+if ($config['command'] !== null) {
+    $argv0 = $config['command'];
+    if ($argv0[0] === 'php') {
+        $argv0[0] = PHP_BINARY;
+    }
+    $commandLine = array_merge($argv0, $runnerArgs);
+    $scope = implode(' ', $config['command']);
+} else {
+    $commandLine = array_merge([PHP_BINARY, runner($root)], $runnerArgs);
+    $scope = $config['group'] === null ? 'tests' : "{$config['group']} group";
+}
 
 // together: one run that gets every connection's variables; otherwise one run per connection.
 $runs = [];
@@ -390,7 +414,7 @@ $failed = [];
 foreach ($runs as $label => $env) {
     say("{$scope} on {$label} ({$run})");
     $process = proc_open(
-        array_merge([PHP_BINARY, $binary], $runnerArgs),
+        $commandLine,
         // No descriptors: the child inherits ours as they are. Passing STDOUT/STDERR made PHP
         // cast each stream to its fd, seeking it to that stream's own (stale) position, so with
         // `> file 2>&1` every run after the first wrote over earlier output.
