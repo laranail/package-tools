@@ -24,12 +24,16 @@ Name the connections, in the order they run, in the package's `composer.json`:
 |---|---|---|
 | `connections` | yes | Laravel connection names: `mysql`, `pgsql`, `mariadb` |
 | `group` | no | the test group to run (default `database`) |
-| `project` | no | the database name prefix (default: the package name, lowercased, `_` for other characters) |
+| `project` | no | the database name prefix (default: the package name, lowercased, `_` for other characters); at most 8 characters when `mysql` is a connection |
 | `group` = `null` | no | run every test (or only `args`), with no `--group` |
 | `args` | no | arguments always passed to the runner, before the ones you give after `--` |
 | `principal` | no | `app` (the project's owner role, the default) or `admin` (the engine's superuser) |
 | `together` | no | `true`: one run that gets every connection's variables at once |
 | `env` | no | the variables a run gets, as `NAME: template`; default is Laravel's `DB_*` set |
+
+With `mysql` among the connections, the prefix may have at most 8 characters. MySQL stops a user
+name at 32, and dbpantry names a run's read-only user `<project>_r<8 hex>_user_readonly`; the helper
+refuses a longer prefix before it starts the fixture. MariaDB allows 80, and PostgreSQL 63.
 
 ## Variable templates
 
@@ -37,12 +41,14 @@ Name the connections, in the order they run, in the package's `composer.json`:
 `{host}`, `{port}`, `{database}`, `{user}` and `{password}`. A package that reads its own names
 lists them; the default `DB_*` set is replaced, not added to:
 
-```json
+```jsonc
 "env": {
     "IMPERSONATOR_TEST_DB": "{connection}",
     "IMPERSONATOR_TEST_DB_HOST": "{host}",
+    "IMPERSONATOR_TEST_DB_PORT": "{port}",
     "IMPERSONATOR_TEST_DB_NAME": "{database}",
     "IMPERSONATOR_TEST_DB_USER": "{user}",
+    // @credential-literal-exempt: a template the helper fills from dbpantry at run time, not a password
     "IMPERSONATOR_TEST_DB_PASSWORD": "{password}"
 }
 ```
@@ -50,12 +56,13 @@ lists them; the default `DB_*` set is replaced, not added to:
 With `together`, every name must contain `{CONNECTION}` (or `{connection}`, `{engine}`), so each
 engine's variables stay apart in the one run; the helper refuses a name that does not:
 
-```json
+```jsonc
 "together": true,
 "principal": "admin",
 "env": {
     "DB_CONSOLE_LIVE_{CONNECTION}_PORT": "{port}",
     "DB_CONSOLE_LIVE_{CONNECTION}_ADMIN_USER": "{user}",
+    // @credential-literal-exempt: a template the helper fills from dbpantry at run time, not a password
     "DB_CONSOLE_LIVE_{CONNECTION}_ADMIN_PASSWORD": "{password}"
 }
 ```
