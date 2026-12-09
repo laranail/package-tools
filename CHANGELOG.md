@@ -7,15 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- The release window's `reopen` run is scheduled at 12:47, 13:17 and 15:17 New York time on Tuesday,
-  where it ran once at 12:47, which GitHub had dropped on both Tuesdays since it was added (#120,
-  following simtabi/.github#45).
-- `PruneMergedBranchesScriptTest` no longer inherits git config through `GIT_CONFIG_PARAMETERS` or
-  `GIT_CONFIG_COUNT`: with `safe.bareRepository=explicit` set that way, git refused the test's bare
-  remote and two tests failed on a developer machine while CI passed (#120).
-
 ## [0.1.17] - 2026-12-01
 
 ### Added
@@ -25,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests). The helper asks dbpantry's `new-project` for it with `CREATOR=1` and reads it from
   `endpoints` as role `creator`. It refuses the principal with any connection but `pgsql`, and
   refuses by name a dbpantry that does not report the role.
+
+### Fixed
+
+- The release window's `reopen` run is scheduled at 12:47, 13:17 and 15:17 New York time on Tuesday,
+  where it ran once at 12:47, which GitHub had dropped on both Tuesdays since it was added (#120,
+  following simtabi/.github#45).
+- `PruneMergedBranchesScriptTest` no longer inherits git config through `GIT_CONFIG_PARAMETERS` or
+  `GIT_CONFIG_COUNT`: with `safe.bareRepository=explicit` set that way, git refused the test's bare
+  remote and two tests failed on a developer machine while CI passed (#120).
 
 ## [0.1.16] - 2026-12-01
 
