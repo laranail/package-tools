@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/apply-branch-ruleset.py` no longer requires a job that sets its own `continue-on-error`.
+  Such a job passed on the evidence pull request often enough to be required, and then blocked
+  every merge the first time it failed, since its check run still concludes failure. On 2026-12-10
+  it made the informational PHP 8.6 legs of `laranail/authkit-social-login` and
+  `laranail/authkit-preset` required. They are now printed as `ALLOWED-TO-FAIL` and left out; an
+  expression value such as `${{ matrix.next }}` leaves the whole job out, since the script cannot
+  tell which legs it lets fail.
+
 ## [0.1.17] - 2026-12-01
 
 ### Added
