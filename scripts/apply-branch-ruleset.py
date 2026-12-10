@@ -13,7 +13,7 @@ from evidence: the check runs of a pull request that already merged green. Only
 what has demonstrably run and passed on a pull request is required, which is the
 difference between a gate and a merge button that never lights up.
 
-Five things are deliberately left out of the required set, each because
+Six things are deliberately left out of the required set, each because
 requiring it would block merges forever:
 
   PATH-FILTERED  a workflow with `paths` / `paths-ignore` on `pull_request`
@@ -27,6 +27,14 @@ requiring it would block merges forever:
                  posted by anything else under the same name cannot satisfy it.
   NON-PR RUNS    schedule and workflow_dispatch jobs (the weekly macOS run) are
                  never on a pull request.
+  ALLOWED-TO-FAIL  a job with `continue-on-error` (an informational next-PHP leg)
+                 keeps its workflow green when it fails, but its own check run
+                 still concludes failure, so requiring it blocks the merges the
+                 setting exists to let through. A value that is an expression
+                 (`${{ matrix.next }}`) cannot be judged per leg here, so the
+                 whole job is left out, and the line printed says so. Read from
+                 the default branch, like the path filters. A step's
+                 `continue-on-error` does not change the job's conclusion.
   REMOVED        a workflow that ran on the evidence pull request but is no
                  longer on the default branch -- or a job deleted from a workflow
                  that still is. The evidence can be months old when every newer
@@ -145,22 +153,41 @@ def pull_request_filter(workflow_yaml: str) -> str | None:
     return None
 
 
-def job_names(workflow_yaml: str) -> list[re.Pattern[str]]:
-    """A pattern per job for the check-run names that job can render.
+def job_pattern(key: str, job: object) -> re.Pattern[str]:
+    """The check-run names one job can render.
 
     GitHub names a check run from the job's `name` (with any `${{ }}` expression
     expanded) or else its key, appends ` (a, b)` for a matrix when the name does not
     already carry the matrix, and prefixes a reusable workflow's jobs with the
     caller's name and ` / `.
     """
+    name = job.get("name") if isinstance(job, dict) else None
+    parts = re.split(r"\$\{\{.*?\}\}", str(name if name else key))
+    stem = ".+".join(re.escape(p) for p in parts)
+    return re.compile(rf"{stem}(?: \(.+\))?(?: / .+)?")
+
+
+def job_names(workflow_yaml: str) -> list[re.Pattern[str]]:
+    """A pattern per job for the check-run names that job can render."""
     doc = yaml.safe_load(workflow_yaml) or {}
-    patterns = []
+    return [job_pattern(key, job) for key, job in (doc.get("jobs") or {}).items()]
+
+
+def allowed_to_fail(workflow_yaml: str) -> list[tuple[re.Pattern[str], str]]:
+    """The jobs whose own `continue-on-error` is set, with the value as written.
+
+    Only the job-level key counts: a step's `continue-on-error` keeps that step from
+    failing the job, so the job's check run still reports the job's real result.
+    YAML reads `true` as a boolean and `${{ ... }}` as a string; `false`, or no key,
+    is a job that gates.
+    """
+    doc = yaml.safe_load(workflow_yaml) or {}
+    found = []
     for key, job in (doc.get("jobs") or {}).items():
-        name = job.get("name") if isinstance(job, dict) else None
-        parts = re.split(r"\$\{\{.*?\}\}", str(name if name else key))
-        stem = ".+".join(re.escape(p) for p in parts)
-        patterns.append(re.compile(rf"{stem}(?: \(.+\))?(?: / .+)?"))
-    return patterns
+        value = job.get("continue-on-error") if isinstance(job, dict) else None
+        if value is True or (isinstance(value, str) and value.strip().lower() not in ("", "false")):
+            found.append((job_pattern(key, job), "true" if value is True else value.strip()))
+    return found
 
 
 def current_workflow(repo: str, path: str, branch: str) -> str | None:
@@ -189,6 +216,7 @@ def collect(repo: str, sha: str) -> tuple[list[str], list[str]]:
         source = current_workflow(repo, path, branch)
         path_filter = None if source is None else pull_request_filter(source)
         patterns = [] if source is None else job_names(source)
+        may_fail = [] if source is None else allowed_to_fail(source)
         for job in jobs["jobs"]:
             label = f"{run['name']} / {job['name']}"
             if source is None:
@@ -199,6 +227,8 @@ def collect(repo: str, sha: str) -> tuple[list[str], list[str]]:
                 excluded.append(f"PATH-FILTERED  {label}  ({path} has `{path_filter}`)")
             elif job["conclusion"] == "skipped":
                 excluded.append(f"SKIPPED        {label}")
+            elif value := next((v for p, v in may_fail if p.fullmatch(job["name"])), None):
+                excluded.append(f"ALLOWED-TO-FAIL  {label}  (continue-on-error: {value} in {path})")
             elif job["conclusion"] != "success":
                 raise SystemExit(f"{label} concluded {job['conclusion']}; pick a pull request that merged green.")
             else:

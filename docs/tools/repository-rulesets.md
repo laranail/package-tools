@@ -14,7 +14,10 @@ and reset release tags on purpose.
 Zero approvals, because a sole maintainer cannot approve their own pull request. Required checks
 come from evidence, the check runs of a pull request that already merged green, so only jobs that
 run on every pull request are required: weekly, dispatch-only, path-filtered and conditional jobs
-are listed and left out, because a required check that never reports blocks every merge.
+are listed and left out, because a required check that never reports blocks every merge. A job with
+its own `continue-on-error`, such as an informational next-PHP leg, is left out too and listed as
+`ALLOWED-TO-FAIL`: it keeps its workflow green when it fails, but its check run still concludes
+failure, so requiring it would block the very merges the setting exists to let through.
 
 ## Apply or update both
 
