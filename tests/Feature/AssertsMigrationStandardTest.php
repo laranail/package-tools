@@ -76,3 +76,11 @@ it('exempts a named file for a stated reason, and fails a stale or unexplained e
     expect(fn () => $this->assertMigrationStandardIn($dir, exempt: ['2026_01_01_000000_create_things_table.php' => ' ']))->toThrow(AssertionFailedError::class, 'needs a reason')
         ->and(fn () => $this->assertMigrationStandardIn($dir, exempt: ['gone.php' => 'was here', '2026_01_01_000000_create_things_table.php' => 'a vendored copy']))->toThrow(AssertionFailedError::class, 'stale');
 });
+
+it('does not mistake a helper method named table() for a schema alter', function (): void {
+    $dir = migrationFixtureDir(['2026_01_01_000000_create_things_table.php' => '<?php return new class { public function up(): void { if (Schema::hasTable($this->table())) { return; } Schema::create($this->table(), fn () => 1); } public function down(): void { Schema::dropIfExists($this->table()); } private function table(): string { return "t"; } };']);
+
+    $this->assertMigrationStandardIn($dir);
+
+    expect(true)->toBeTrue();
+});

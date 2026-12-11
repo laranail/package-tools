@@ -85,11 +85,12 @@ trait AssertsMigrationStandard
                 $offenders[] = "{$name}: not named YYYY_MM_DD_HHMMSS_snake_case.php";
             }
 
+            // `$this->table(...)` is a helper that names the table, not a schema alter, so it is not counted.
             if (preg_match('/->create\(|Schema::create\(/', $code) === 1 && preg_match('/hasTable\(/', $code) !== 1) {
                 $offenders[] = "{$name}: creates a table without checking hasTable() first";
             }
 
-            if (preg_match('/->table\(|Schema::table\(/', $code) === 1 && preg_match('/hasColumn\(/', $code) !== 1) {
+            if (preg_match('/(?<!\$this)->table\(|Schema::table\(/', $code) === 1 && preg_match('/hasColumn\(/', $code) !== 1) {
                 $offenders[] = "{$name}: alters a table without checking hasColumn() first";
             }
 
