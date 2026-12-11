@@ -87,9 +87,9 @@ User-facing text comes from `lang/en/migration-guard.php` under the `laranail/pa
 
 Every line has a built-in English fallback in `GuardLines::FALLBACKS`, and a test asserts the two agree. That is load-bearing rather than defensive: `trans()` returns the key unchanged when a namespace was never loaded, so a guard that went only through the translator can refuse a production rollback with the words `laranail/package-tools::migration-guard.refused` — telling the operator nothing, at the one moment the message is the entire value of the guard.
 
-## Relation to `RollbackGuard`
+## Relation to the earlier `RollbackGuard`
 
-[`Support\RollbackGuard`](rollback-guard.md) is the earlier, narrower form: rollback only, one flat boolean config key, called explicitly from each `down()`. It is deprecated and frozen, not removed — its message text and its four-entry environment list are asserted by committed tests in two packages, so routing it through this guard would change behaviour in packages that have not opted in. Existing callers keep working; new code uses this one.
+`Support\RollbackGuard` was the earlier, narrower form: rollback only, one flat boolean config key, called explicitly from each `down()`. It shipped in 0.1.18 together with this guard, was deprecated in that release, and is removed from the next. Nothing in the laranail or simtabi packages called it once `laranail/password-history` moved its migrations here; `laranail/authkit` carries its own standalone class of that name and never delegated to it. A package that still calls it moves to this guard: replace each `RollbackGuard::assertPermitted()` call with `#[Destructive]` on the migration class and register `GuardMigrations` once, as above.
 
 ---
 
