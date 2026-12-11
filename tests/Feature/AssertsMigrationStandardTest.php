@@ -84,3 +84,12 @@ it('does not mistake a helper method named table() for a schema alter', function
 
     expect(true)->toBeTrue();
 });
+
+it('does not mistake the query builder\'s table() for a schema alter, but still catches a Blueprint alter', function (): void {
+    $query = migrationFixtureDir(['2026_01_01_000000_move_rows.php' => '<?php return new class { public function up(): void { $db = DB::connection(); $db->table("t")->update(["a" => 1]); } public function down(): void {} };']);
+    $alter = migrationFixtureDir(['2026_01_01_000000_add_flag.php' => '<?php return new class { public function up(): void { Schema::connection("x")->table("t", function (Blueprint $table) { $table->string("c"); }); } public function down(): void {} };']);
+
+    $this->assertMigrationStandardIn($query);
+
+    expect(fn () => $this->assertMigrationStandardIn($alter))->toThrow(AssertionFailedError::class, 'hasColumn()');
+});
