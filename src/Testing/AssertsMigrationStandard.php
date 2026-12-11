@@ -91,7 +91,7 @@ trait AssertsMigrationStandard
                 $offenders[] = "{$name}: creates a table without checking hasTable() first";
             }
 
-            if (preg_match('/Schema::table\(|->table\([^;]*?(?:function|fn)\s*\(\s*Blueprint/s', $code) === 1 && preg_match('/hasColumn\(/', $code) !== 1) {
+            if (preg_match('/Schema::table\(|->table\((?:[^(),]|\([^()]*\))*,\s*(?:static\s+)?(?:function|fn)\s*\(\s*Blueprint/', $code) === 1 && preg_match('/hasColumn\(/', $code) !== 1) {
                 $offenders[] = "{$name}: alters a table without checking hasColumn() first";
             }
 

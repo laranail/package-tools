@@ -93,3 +93,11 @@ it('does not mistake the query builder\'s table() for a schema alter, but still 
 
     expect(fn () => $this->assertMigrationStandardIn($alter))->toThrow(AssertionFailedError::class, 'hasColumn()');
 });
+
+it('does not mistake a create whose table name comes from a helper for an alter', function (): void {
+    $dir = migrationFixtureDir(['2026_01_01_000000_create_things_table.php' => '<?php return new class { public function up(): void { if (Schema::connection($this->c())->hasTable($this->table())) { return; } Schema::connection($this->c())->create($this->table(), function (Blueprint $table) { $table->id(); }); $this->x()->create($this->table("a"), function (Blueprint $table) {}); } public function down(): void {} };']);
+
+    $this->assertMigrationStandardIn($dir);
+
+    expect(true)->toBeTrue();
+});
