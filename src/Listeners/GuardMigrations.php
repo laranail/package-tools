@@ -93,7 +93,7 @@ final readonly class GuardMigrations
             return true;
         }
 
-        return $marker !== null && ! $this->insideVendor($file);
+        return $marker instanceof Destructive && ! $this->insideVendor($file);
     }
 
     private function ownsFile(string $file): bool
