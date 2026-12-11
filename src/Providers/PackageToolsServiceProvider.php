@@ -14,6 +14,7 @@ use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionResolverInterface;
 use Simtabi\Laranail\Package\Tools\Support\Path\Path;
+use Simtabi\Laranail\Package\Tools\Database\GuardLines;
 use Simtabi\Laranail\Package\Tools\Commands\PackagesCommand;
 use Simtabi\Laranail\Package\Tools\Services\Boot\BootReport;
 use Simtabi\Laranail\Package\Tools\Support\Path\PathResolver;
@@ -169,6 +170,13 @@ final class PackageToolsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Outside the console check on purpose: a guard refusal is only as useful as its message,
+        // and a migration run from code rather than from Artisan still has to produce a sentence.
+        $this->loadTranslationsFrom(
+            Path::join(PathResolver::packageRoot(), 'lang'),
+            GuardLines::NAMESPACE,
+        );
+
         if ($this->app->runningInConsole()) {
             // Namespaced like every tag this package mints for others —
             // the registry is a flat map, and a bare `package-tools-config`
@@ -176,6 +184,15 @@ final class PackageToolsServiceProvider extends ServiceProvider
             $this->publishes([
                 Path::join(PathResolver::packageRoot(), 'config/package-tools.php') => config_path('laranail/package-tools.php'),
             ], 'laranail::package-tools-config');
+
+            // The namespace carries the slash, so Laravel reads an override back from
+            // lang/vendor/laranail/package-tools -- one directory per vendor rather than thirty
+            // siblings flat in the lang/vendor root.
+            $this->publishes([
+                Path::join(PathResolver::packageRoot(), 'lang') => $this->app->langPath(
+                    'vendor/' . GuardLines::NAMESPACE,
+                ),
+            ], 'laranail::package-tools-lang');
 
             // Opt-in post-migration autorun: fires once per Migrator batch,
             // including nested `$command->call('migrate')` (install commands).

@@ -1,6 +1,12 @@
 # Rollback guard
 
 `Support\RollbackGuard` refuses a migration rollback that would destroy data the package cannot put
+
+> **Deprecated.** [`Database\MigrationGuard`](migration-guard.md) supersedes this: it guards `up()` as well as
+> `down()`, reads a per-operation config block, and pairs with a listener so migrations carry no guard code at
+> all. This class is frozen rather than delegating — its message and its four-entry environment list are
+> asserted by committed tests in two packages — and keeps working unchanged. Earliest release that could
+> remove it: 1.0.
 back, outside the environments where rebuilding the schema is part of the normal workflow.
 
 ## Why

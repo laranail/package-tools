@@ -24,6 +24,20 @@ use RuntimeException;
  * own that supplies those three and delegates here, rather than calling this directly from its
  * migrations: the call text in a `down()` stays the package's own, which is what its architecture
  * tests scan for. `laranail/authkit`'s `Support\RollbackGuard` is the reference.
+ *
+ * @deprecated 0.1.19 Superseded by {@see \Simtabi\Laranail\Package\Tools\Database\MigrationGuard},
+ *             which guards `up()` as well as `down()`, takes its settings from a per-operation
+ *             config block, and pairs with
+ *             {@see \Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations} so migrations
+ *             carry no guard code at all. Earliest release that could remove this: 1.0.
+ *
+ *             This class is frozen rather than delegating, and that is deliberate. Its message
+ *             text and its four-entry {@see self::DEFAULT_ENVIRONMENTS} are asserted by committed
+ *             tests in two packages (`laranail/authkit`'s `RollbackGuardTest` reads the constant;
+ *             `laranail/password-history`'s matches the message), so routing it through the new
+ *             guard would change observable behaviour in packages that have not opted in --
+ *             a removal in disguise. New code uses `MigrationGuard`; existing callers keep
+ *             working, unchanged, until they migrate deliberately.
  */
 final class RollbackGuard
 {
