@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-11
+
 ### Added
 
 - `Support\RollbackGuard` refuses a `migrate:rollback` that would destroy data the package cannot
@@ -867,6 +869,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Initial public release.
 
 [Unreleased]: https://github.com/laranail/package-tools/compare/v0.1.17...HEAD
+[0.1.18]: https://github.com/laranail/package-tools/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/laranail/package-tools/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/laranail/package-tools/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/laranail/package-tools/compare/v0.1.14...v0.1.15

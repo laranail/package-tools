@@ -25,7 +25,7 @@ use RuntimeException;
  * migrations: the call text in a `down()` stays the package's own, which is what its architecture
  * tests scan for. `laranail/authkit`'s `Support\RollbackGuard` is the reference.
  *
- * @deprecated 0.1.19 Superseded by {@see \Simtabi\Laranail\Package\Tools\Database\MigrationGuard},
+ * @deprecated 0.1.18 Superseded by {@see \Simtabi\Laranail\Package\Tools\Database\MigrationGuard},
  *             which guards `up()` as well as `down()`, takes its settings from a per-operation
  *             config block, and pairs with
  *             {@see \Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations} so migrations
