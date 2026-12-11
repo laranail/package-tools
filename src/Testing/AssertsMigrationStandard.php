@@ -63,7 +63,7 @@ trait AssertsMigrationStandard
             Assert::assertNotSame('', trim($reason), "The exemption for [{$name}] needs a reason.");
         }
 
-        $names = array_map('basename', $files);
+        $names = array_map(basename(...), $files);
         Assert::assertSame(
             [],
             array_values(array_diff(array_keys($exempt), $names)),
