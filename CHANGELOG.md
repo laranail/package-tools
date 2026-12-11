@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-11
+
+### Added
+
+- `Support\RollbackGuard` refuses a `migrate:rollback` that would destroy data the package cannot
+  put back, outside `local`/`development`/`dev`/`testing`. Each package passes its own name, config
+  key and environment-variable name, so the refusal names the package that refused and the switch
+  that would allow it, and a package keeps a thin class of its own that delegates, so the call text
+  in its `down()` stays its own. The escape hatch is read with `config()`, never `env()`, because
+  `config:cache` is routine on exactly the servers where the guard matters and `env()` reads null
+  once cached. See [rollback guard](docs/tools/rollback-guard.md).
+- `Database\MigrationGuard` generalises that guard so each package's implementation is independent
+  and reusable: two operations rather than one (`GuardedOperation::Rollback` and `Migrate`, with the
+  asymmetry that a rollback is guarded by default and a destructive `up()` is not, because a
+  destructive `up()` is an ordinary part of a reviewed deploy), a per-operation config block
+  (`guarded`, `allowed`, `environments`), and `Listeners\GuardMigrations`, which checks the guard on
+  the `MigrationStarted` event so migrations carry no guard code at all. `Attributes\Destructive`
+  marks a migration with its own consequence and opts its `up()` into the guard. Messages come from
+  `lang/en/migration-guard.php` under the `laranail/package-tools` namespace
+  (`--tag=laranail::package-tools-lang`); log lines stay in fixed English so they remain searchable
+  across locales. See [migration guard](docs/tools/migration-guard.md).
+- `MigrationGuard::SHARED_ENVIRONMENTS` names the environments that are not production but are
+  shared and often hold data nobody can rebuild (`staging`, `uat`, `qa`, `demo`, …). They are never
+  permitted by default, a refusal in one of them says which key opts in, and a test asserts the list
+  stays disjoint from the defaults.
+
+### Deprecated
+
+- `Support\RollbackGuard`, superseded by `Database\MigrationGuard`. It is frozen in place rather
+  than delegating, and keeps working unchanged: its message text and its four-entry
+  `DEFAULT_ENVIRONMENTS` are asserted by committed tests in `laranail/authkit` and
+  `laranail/password-history`, so routing it through the new guard would change observable
+  behaviour in packages that have not opted in. Earliest release that could remove it: 1.0.
+
 ### Fixed
 
 - `scripts/apply-branch-ruleset.py` no longer requires a job that sets its own `continue-on-error`.
@@ -835,6 +869,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Initial public release.
 
 [Unreleased]: https://github.com/laranail/package-tools/compare/v0.1.17...HEAD
+[0.1.18]: https://github.com/laranail/package-tools/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/laranail/package-tools/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/laranail/package-tools/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/laranail/package-tools/compare/v0.1.14...v0.1.15
