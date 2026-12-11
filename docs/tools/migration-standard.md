@@ -45,6 +45,13 @@ $this->assertMigrationStandardIn($dir, minFiles: 3, exempt: [
 
 Each entry is a basename and the reason it is exempt. An empty reason fails, and so does an entry that matches no file, so the list cannot quietly cover something new.
 
+## Where it applies
+
+It is for a package whose migrations run on a database it does not own, so a second run, or a
+published older copy, must leave that database alone. An application template (a boilerplate or
+starter whose migrations *are* the database) runs its migrations once on a fresh one and does not need
+it; `db-console-boilerplate`, `tenancy-boilerplate` and `waitlist-starter` are left out for that reason.
+
 ## What it does not assert
 
 Whether a package should ship one migration per directory, publish some of them only on request, or replace a framework file by name are decisions a package makes for itself, and each package asserts its own. `laranail/authkit` documents its set under *Migrations* in its architecture page.
