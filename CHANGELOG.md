@@ -14,6 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `down()`. Comments do not count as a check, the scan asserts a file floor, and an exemption needs a
   reason and fails when stale. See [migration standard](docs/tools/migration-standard.md).
 
+### Removed
+
+- `Support\RollbackGuard`, deprecated in 0.1.18, the release that introduced it, on the owner's
+  instruction. It shipped in exactly one tag, `v0.1.18`. Measured across 245,761 PHP, Markdown, JSON and YAML
+  files in the whole opensource and clientwork trees (vendor, node_modules, .git and caches pruned), the only references to it were its own test and
+  docs, plus design notes; `laranail/password-history` moved its migrations to
+  `Database\MigrationGuard` and dropped its delegator, and `laranail/authkit`'s class of the same name
+  is a standalone implementation that never called this one. **Action on upgrade**: code calling it
+  moves to `#[Destructive]` plus the `GuardMigrations` listener; see
+  [migration guard](docs/tools/migration-guard.md). The released 0.1.18 section below is unchanged.
+
 ## [0.1.18] - 2026-12-11
 
 ### Added
