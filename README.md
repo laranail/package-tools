@@ -101,6 +101,7 @@ Hosted at **[opensource.simtabi.com/documentation/laranail/package-tools](https:
 - [Repository rulesets](docs/tools/repository-rulesets.md) — protect any repository's default branch and release tags, delete merged branches, and reset tags on purpose
 - [Route name aliases](docs/tools/route-name-aliases.md) — deprecated bare route names that still resolve, and `has()` for them
 - [Resilience](docs/tools/resilience.md) — retries, backoff and circuit breaking
+- [Rollback guard](docs/tools/rollback-guard.md) — refusing a `migrate:rollback` that would destroy data outside development
 - [Runtime services](docs/tools/runtime-services.md) — the services the toolkit resolves at runtime
 - [Sbom](docs/tools/sbom.md) — provenance and SBOM generation
 - [Scheduling](docs/tools/scheduling.md) — declaring a command's cadence beside the command

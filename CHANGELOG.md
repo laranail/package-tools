@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Support\RollbackGuard` refuses a `migrate:rollback` that would destroy data the package cannot
+  put back, outside `local`/`development`/`dev`/`testing`. Each package passes its own name, config
+  key and environment-variable name, so the refusal names the package that refused and the switch
+  that would allow it, and a package keeps a thin class of its own that delegates, so the call text
+  in its `down()` stays its own. The escape hatch is read with `config()`, never `env()`, because
+  `config:cache` is routine on exactly the servers where the guard matters and `env()` reads null
+  once cached. See [rollback guard](docs/tools/rollback-guard.md).
+
 ### Fixed
 
 - `scripts/apply-branch-ruleset.py` no longer requires a job that sets its own `continue-on-error`.
