@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Testing\AssertsMigrationStandard::assertMigrationStandardIn()` holds a package's migrations to a
+  dated name, a `hasTable()` check before a create, a `hasColumn()` check before an add-column, and a
+  `down()`. Comments do not count as a check, the scan asserts a file floor, and an exemption needs a
+  reason and fails when stale. See [migration standard](docs/tools/migration-standard.md).
+
 ### Fixed
 
 - `scripts/apply-branch-ruleset.py` no longer requires a job that sets its own `continue-on-error`.

@@ -42,6 +42,8 @@ parameters:
         # which PHPStan analyses; their consumers are the matching tests/Feature/*Test.php files.
         - '#Trait Simtabi\\Laranail\\Package\\Tools\\Testing\\AssertsNoFacadeCalls is used zero times#'
         - '#Trait Simtabi\\Laranail\\Package\\Tools\\Testing\\AssertsNoStateLeak is used zero times#'
+        # AssertsMigrationStandard likewise: its consumer is tests/Feature/AssertsMigrationStandardTest.php.
+        - '#Trait Simtabi\\Laranail\\Package\\Tools\\Testing\\AssertsMigrationStandard is used zero times#'
 
     # Required BECAUSE of the ignore above: only larastan 3.x emits that error, and `composer
     # update` on CI resolves a newer larastan than a long-lived local vendor/ has. With the
