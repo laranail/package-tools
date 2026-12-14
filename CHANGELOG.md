@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `down()`. Comments do not count as a check, the scan asserts a file floor, and an exemption needs a
   reason and fails when stale. See [migration standard](docs/tools/migration-standard.md).
 
+### Fixed
+
+- `scripts/apply-rulesets.sh` and `scripts/apply-branch-ruleset.py` refuse a `--pr` that is not a
+  number, or has no value, with exit 2 before anything is written. A placeholder pasted as written
+  (`--pr NUMBER`) used to reach `gh pr view NUMBER`, which reads it as a branch name, and the wrapper
+  had already changed `delete_branch_on_merge` by then.
+- A failing branch ruleset no longer skips the tag ruleset (`set -e` ended the wrapper). Each exit
+  status is kept, both are named, and the first failure becomes the wrapper's own.
+- A failed `gh` call in either ruleset script is one `error:` line, not a Python traceback.
+- A job that ended with no steps, or a run that ended `startup_failure`, is reported as never
+  having started (a billing or quota block) instead of as a failing test, or as "nothing to
+  require".
+- `scripts/apply-branch-ruleset.py` imports PyYAML only when it reads a workflow, so its argument
+  checks and GitHub errors report themselves on a Python without it.
+
 ## [0.1.18] - 2026-12-11
 
 ### Added
