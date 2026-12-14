@@ -36,8 +36,18 @@ placeholders: zsh reads `<owner>` as a redirect and stops with `parse error near
   laranail.
 - **Dry run first.** Without `--apply` both scripts print their payload and change nothing.
 - **Updates in place.** Each ruleset is found by name and replaced, so re-running after a
-  workflow is added or renamed is how the required checks are refreshed. `--pr <number>` picks
-  the evidence pull request for the branch ruleset.
+  workflow is added or renamed is how the required checks are refreshed. `--pr 123` picks
+  the evidence pull request for the branch ruleset. It takes digits only: any other word, a
+  placeholder pasted as written included, is refused with exit 2 before anything is changed,
+  because `gh` would read it as a branch name.
+- **The two rulesets are independent.** The branch ruleset needs a pull request whose checks ran
+  green; the tag ruleset needs nothing. A failure of one never skips the other, and the wrapper
+  exits with the first failure's status, naming both (`branch ruleset exit 3, tag ruleset exit 0`).
+- **A run that never started is said to have never started.** Jobs that end `failure` with no
+  steps, or a run that ends `startup_failure`, are an account, quota or runner block (a billing
+  lock reads exactly like this), not a failing test. The branch script says so and stops, because
+  requiring checks that never reported would block every merge for good. Lift the block, let a
+  pull request run green, then pick it with `--pr`.
 - **Its own Python environment.** The branch script needs PyYAML, which the wrapper installs once
   into `~/.local/share/py-ruleset` (override with `APPLY_RULESETS_VENV`), never into the system
   Python.

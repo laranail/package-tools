@@ -82,4 +82,9 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except RuntimeError as error:
+        # A failed `gh` call: say what GitHub said, once, without a traceback.
+        print(f"error: {error}", file=sys.stderr)
+        sys.exit(1)

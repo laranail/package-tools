@@ -70,12 +70,23 @@ import re
 import subprocess
 import sys
 
-import yaml
-
 NAME = "default branch: pull request and passing checks"
 # Rulesets this script replaces in place rather than stacking a second one beside.
 KNOWN_NAMES = {NAME, "main: pull requests only"}
 GITHUB_ACTIONS_APP = 15368
+
+
+def load_yaml(text: str) -> object:
+    """Parse YAML, importing PyYAML only when a workflow is actually read.
+
+    Argument checks and GitHub failures then report themselves on a machine whose Python
+    has no PyYAML, instead of dying on the import before anything is said.
+    """
+    try:
+        import yaml
+    except ImportError:
+        raise SystemExit("PyYAML is required to read workflows (pip install pyyaml); apply-rulesets.sh installs it for you.")
+    return yaml.safe_load(text)
 
 
 def gh(*args: str, stdin: str | None = None) -> str:
@@ -141,7 +152,7 @@ def evidence_pr(repo: str, number: str | None) -> tuple[str, str]:
 
 def pull_request_filter(workflow_yaml: str) -> str | None:
     """The path filter on the workflow's pull_request trigger, if it has one."""
-    doc = yaml.safe_load(workflow_yaml) or {}
+    doc = load_yaml(workflow_yaml) or {}
     # YAML 1.1 reads a bare `on:` key as the boolean True.
     triggers = doc.get("on", doc.get(True))
     if isinstance(triggers, dict):
@@ -169,7 +180,7 @@ def job_pattern(key: str, job: object) -> re.Pattern[str]:
 
 def job_names(workflow_yaml: str) -> list[re.Pattern[str]]:
     """A pattern per job for the check-run names that job can render."""
-    doc = yaml.safe_load(workflow_yaml) or {}
+    doc = load_yaml(workflow_yaml) or {}
     return [job_pattern(key, job) for key, job in (doc.get("jobs") or {}).items()]
 
 
@@ -181,7 +192,7 @@ def allowed_to_fail(workflow_yaml: str) -> list[tuple[re.Pattern[str], str]]:
     YAML reads `true` as a boolean and `${{ ... }}` as a string; `false`, or no key,
     is a job that gates.
     """
-    doc = yaml.safe_load(workflow_yaml) or {}
+    doc = load_yaml(workflow_yaml) or {}
     found = []
     for key, job in (doc.get("jobs") or {}).items():
         value = job.get("continue-on-error") if isinstance(job, dict) else None
@@ -207,6 +218,14 @@ def collect(repo: str, sha: str) -> tuple[list[str], list[str]]:
     branch = gh_json("api", f"repos/{repo}")["default_branch"]
 
     for run in pr_runs(repo, sha):
+        # A run GitHub refused before resolving the workflow has no jobs at all, so it would
+        # otherwise read as "nothing ran" and not as the account or quota block it is.
+        if run.get("conclusion") == "startup_failure":
+            raise SystemExit(
+                f"{run.get('name') or run['path']} on {sha[:7]} never started (startup_failure): "
+                "a billing, spending-limit or workflow-syntax block, not a failing test. "
+                "Fix that, let a pull request run green, then pick it with --pr."
+            )
         path = run["path"].split("@")[0]
         jobs = gh_json("api", run["jobs_url"] + "?per_page=100")
 
@@ -230,6 +249,12 @@ def collect(repo: str, sha: str) -> tuple[list[str], list[str]]:
             elif value := next((v for p, v in may_fail if p.fullmatch(job["name"])), None):
                 excluded.append(f"ALLOWED-TO-FAIL  {label}  (continue-on-error: {value} in {path})")
             elif job["conclusion"] != "success":
+                if "steps" in job and not job["steps"]:
+                    raise SystemExit(
+                        f"{label} never started (concluded {job['conclusion']} with no steps run): "
+                        "a billing, spending-limit or runner block, not a failing test. "
+                        "Fix that, let a pull request run green, then pick it with --pr."
+                    )
                 raise SystemExit(f"{label} concluded {job['conclusion']}; pick a pull request that merged green.")
             else:
                 required.add(job["name"])
@@ -269,7 +294,12 @@ def main(argv: list[str]) -> int:
     apply = "--apply" in args
     number = None
     if "--pr" in args:
-        number = args[args.index("--pr") + 1]
+        at = args.index("--pr") + 1
+        number = args[at] if at < len(args) else None
+        # gh reads any other word as a branch name, and answers with an unrelated error.
+        if number is None or not number.isdigit():
+            print(f"--pr takes a pull request number, got {number!r}.", file=sys.stderr)
+            return 2
     positional = [a for a in args if not a.startswith("--") and a != number]
     if len(positional) != 1 or "/" not in positional[0]:
         print(__doc__.split("Usage:")[1].strip(), file=sys.stderr)
@@ -317,4 +347,9 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except RuntimeError as error:
+        # A failed `gh` call: say what GitHub said, once, without a traceback.
+        print(f"error: {error}", file=sys.stderr)
+        sys.exit(1)
