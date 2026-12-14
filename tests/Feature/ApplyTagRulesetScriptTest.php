@@ -90,7 +90,7 @@ it('applies both rulesets through one entry point that refuses a missing reposit
     $process->run();
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getErrorOutput())->toContain('apply-rulesets.sh OWNER/REPO [--pr NUMBER] [--keep-branches] [--apply]');
+        ->and($process->getErrorOutput())->toContain('apply-rulesets.sh OWNER/REPO [--pr NUMBER | --checks NAME ...] [--keep-branches] [--apply]');
 })->skipOnWindows();
 
 /*
@@ -194,4 +194,11 @@ it('exits with the tag failure when only the tag ruleset fails', function (): vo
 
     expect($process->getExitCode())->toBe(3)
         ->and($process->getErrorOutput())->toContain('branch ruleset exit 0, tag ruleset exit 3');
+})->skipOnWindows();
+
+it('passes --checks and its name through to the branch script', function (): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--checks', 'Static analysis', '--apply']);
+
+    expect($process->getExitCode())->toBe(0)
+        ->and($calls)->toContain('python apply-branch-ruleset.py acme/widget --checks Static analysis --apply');
 })->skipOnWindows();

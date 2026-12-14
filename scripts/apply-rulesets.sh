@@ -5,9 +5,10 @@
 # delete_branch_on_merge, so a branch is deleted once its pull request merges.
 #
 # Usage:
-#   apply-rulesets.sh OWNER/REPO [--pr NUMBER] [--keep-branches] [--apply]
+#   apply-rulesets.sh OWNER/REPO [--pr NUMBER | --checks NAME ...] [--keep-branches] [--apply]
 #
-# --pr takes the digits of a pull request, for example --pr 123; any other word is refused
+# --checks NAME names a required check by hand when no pull request can run green (see
+# apply-branch-ruleset.py); repeat it per check. --pr takes the digits of a pull request, for example --pr 123; any other word is refused
 # before anything is written. Dry run by default. Runs from any directory. Re-running with --apply updates both
 # rulesets in place, which is how the required checks are refreshed after a workflow
 # is added or renamed. --keep-branches sets delete_branch_on_merge to false instead.

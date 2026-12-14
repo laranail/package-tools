@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `apply-branch-ruleset.py --checks NAME` (repeatable) names the required checks by hand, for a
+  repository whose Actions cannot run and so has no pull request that ran green. Each name must be
+  renderable by a job on the default branch, in a workflow that runs on pull requests and has no path
+  filter; `continue-on-error: true` is refused, and an expression is accepted and marked `NOT CHECKED`.
+  Refused together with `--pr`. See [repository rulesets](docs/tools/repository-rulesets.md).
 - `Testing\AssertsMigrationStandard::assertMigrationStandardIn()` holds a package's migrations to a
   dated name, a `hasTable()` check before a create, a `hasColumn()` check before an add-column, and a
   `down()`. Comments do not count as a check, the scan asserts a file floor, and an exemption needs a

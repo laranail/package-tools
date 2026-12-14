@@ -58,8 +58,19 @@ workflow is how the required set is refreshed.
 Rulesets are unavailable on private repositories on the free plan; the API
 answers 403 and this exits 3 without pretending otherwise.
 
+--checks NAME names a required check by hand, for a repository whose Actions cannot run
+(billing, quota, an outage) and so has no pull request that ran green. Repeat it for each check;
+it takes the name as GitHub shows it (`PHP 8.5 - ubuntu-latest - prefer-stable`). No pull request
+is read. What stands in for the evidence is the default branch's own workflows: a name is
+accepted only when a job there can render it, in a workflow that runs on pull requests and has
+no path filter, so a typo or a deleted job cannot become a required check that nothing produces
+and that no pull request can then merge past. A job with `continue-on-error: true` is refused;
+one whose value is an expression is accepted, because naming the leg is the person's judgement
+that it gates, and the line printed says the script could not check it. --checks and --pr are
+alternatives and are refused together.
+
 Usage:
-    apply-branch-ruleset.py OWNER/REPO [--pr NUMBER] [--apply]
+    apply-branch-ruleset.py OWNER/REPO [--pr NUMBER | --checks NAME ...] [--apply]
 """
 
 from __future__ import annotations
@@ -262,6 +273,62 @@ def collect(repo: str, sha: str) -> tuple[list[str], list[str]]:
     return sorted(required), excluded
 
 
+def pull_request_triggered(workflow_yaml: str) -> bool:
+    """Whether the workflow runs on pull requests at all."""
+    doc = load_yaml(workflow_yaml) or {}
+    triggers = doc.get("on", doc.get(True))
+    if isinstance(triggers, dict):
+        return "pull_request" in triggers
+    if isinstance(triggers, list):
+        return "pull_request" in triggers
+    return triggers == "pull_request"
+
+
+def workflows_on(repo: str, branch: str) -> list[tuple[str, str]]:
+    """Every workflow file on the default branch, as (path, text)."""
+    try:
+        listing = gh_json("api", f"repos/{repo}/contents/.github/workflows?ref={branch}")
+    except RuntimeError as e:
+        if "404" in str(e) or "Not Found" in str(e):
+            return []
+        raise
+    found = []
+    for item in listing:
+        if item.get("type") == "file" and str(item["name"]).endswith((".yml", ".yaml")):
+            source = current_workflow(repo, item["path"], branch)
+            if source is not None:
+                found.append((item["path"], source))
+    return sorted(found)
+
+
+def named(repo: str, names: list[str]) -> tuple[list[str], list[str], str, int]:
+    """Check each hand-named check against what the default branch's workflows can render."""
+    branch = gh_json("api", f"repos/{repo}")["default_branch"]
+    sources = workflows_on(repo, branch)
+    if not sources:
+        raise SystemExit(f"{repo}: no workflows on {branch}; nothing could report the checks you named.")
+
+    notes: list[str] = []
+    for name in names:
+        owner = next(((path, source) for path, source in sources if any(p.fullmatch(name) for p in job_names(source))), None)
+        if owner is None:
+            raise SystemExit(
+                f"{repo}: no job on {branch} renders {name!r}. Read {len(sources)} workflow(s): "
+                + ", ".join(path for path, _ in sources) + ". Give the name as GitHub shows it on a pull request."
+            )
+        path, source = owner
+        if not pull_request_triggered(source):
+            raise SystemExit(f"{name!r} is in {path}, which does not run on pull requests, so it would never report.")
+        if filtered := pull_request_filter(source):
+            raise SystemExit(f"{name!r} is in {path}, which has a path filter (`{filtered}`) on pull_request, so it would not report on every pull request.")
+        value = next((v for p, v in allowed_to_fail(source) if p.fullmatch(name)), None)
+        if value == "true":
+            raise SystemExit(f"{name!r} is in {path} with continue-on-error: true, so its check run concludes failure by design.")
+        if value:
+            notes.append(f"NOT CHECKED    {name}  (continue-on-error is an expression ({value}) in {path}; you named the leg, so it is taken to gate)")
+    return sorted(set(names)), notes, branch, len(sources)
+
+
 def payload(contexts: list[str]) -> dict:
     return {
         "name": NAME,
@@ -293,31 +360,49 @@ def main(argv: list[str]) -> int:
     args = argv[1:]
     apply = "--apply" in args
     number = None
-    if "--pr" in args:
-        at = args.index("--pr") + 1
-        number = args[at] if at < len(args) else None
-        # gh reads any other word as a branch name, and answers with an unrelated error.
-        if number is None or not number.isdigit():
-            print(f"--pr takes a pull request number, got {number!r}.", file=sys.stderr)
-            return 2
-    positional = [a for a in args if not a.startswith("--") and a != number]
+    checks: list[str] = []
+    taken: set[int] = set()
+    for at, arg in enumerate(args):
+        if arg == "--pr":
+            number = args[at + 1] if at + 1 < len(args) else None
+            taken.add(at + 1)
+            # gh reads any other word as a branch name, and answers with an unrelated error.
+            if number is None or not number.isdigit():
+                print(f"--pr takes a pull request number, got {number!r}.", file=sys.stderr)
+                return 2
+        elif arg == "--checks":
+            value = args[at + 1] if at + 1 < len(args) else ""
+            taken.add(at + 1)
+            if not value or value.startswith("--"):
+                print(f"--checks takes a check name, got {value!r}.", file=sys.stderr)
+                return 2
+            checks.append(value)
+    if checks and number is not None:
+        print("--checks and --pr are alternatives: one names the checks, the other reads them from a pull request.", file=sys.stderr)
+        return 2
+    positional = [a for at, a in enumerate(args) if not a.startswith("--") and at not in taken]
     if len(positional) != 1 or "/" not in positional[0]:
         print(__doc__.split("Usage:")[1].strip(), file=sys.stderr)
         return 2
     repo = positional[0]
 
-    pr, sha = evidence_pr(repo, number)
-    contexts, excluded = collect(repo, sha)
+    if checks:
+        contexts, excluded, branch, read = named(repo, checks)
+        source = f"named by hand, each found on {branch}; read {read} workflow(s) on {branch}"
+    else:
+        pr, sha = evidence_pr(repo, number)
+        contexts, excluded = collect(repo, sha)
+        source = f"from #{pr} ({sha[:7]})"
 
     # A required set built from nothing passes everything. Refuse it, and say why: every
     # job excluded looks exactly like no job run unless the exclusions are printed.
     if not contexts:
-        print(f"{repo}: nothing to require from #{pr} ({sha[:7]}).", file=sys.stderr)
+        print(f"{repo}: nothing to require from {source}.", file=sys.stderr)
         for e in excluded:
             print(f"  {e}", file=sys.stderr)
         return 1
 
-    print(f"{repo}: {len(contexts)} required check(s) from #{pr} ({sha[:7]})")
+    print(f"{repo}: {len(contexts)} required check(s) {source}")
     for c in contexts:
         print(f"  require        {c}")
     for e in excluded:
