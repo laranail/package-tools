@@ -48,6 +48,17 @@ placeholders: zsh reads `<owner>` as a redirect and stops with `parse error near
   lock reads exactly like this), not a failing test. The branch script says so and stops, because
   requiring checks that never reported would block every merge for good. Lift the block, let a
   pull request run green, then pick it with `--pr`.
+- **Naming the checks by hand.** When Actions cannot run at all, no pull request ever runs green and
+  `--pr` has nothing to read. `--checks NAME` (repeat it for each check) names a required check
+  instead, written as GitHub shows it on a pull request (`PHP 8.5 - ubuntu-latest - prefer-stable`).
+  No pull request is read; the default branch's own workflows stand in as the evidence. A name is
+  accepted only when a job there can render it, in a workflow that runs on pull requests and has no
+  path filter, so a typo or a deleted job cannot become a check nothing produces and no pull request
+  can merge past. A job with `continue-on-error: true` is refused. One whose value is an expression,
+  such as an informational next-PHP leg, is accepted when you name that exact leg, and the output
+  marks it `NOT CHECKED`, because the script cannot tell which legs the expression excuses. The
+  output also states how many workflows it read. `--checks` and `--pr` are alternatives and are
+  refused together; `apply-rulesets.sh` passes `--checks` through to the branch script.
 - **Its own Python environment.** The branch script needs PyYAML, which the wrapper installs once
   into `~/.local/share/py-ruleset` (override with `APPLY_RULESETS_VENV`), never into the system
   Python.

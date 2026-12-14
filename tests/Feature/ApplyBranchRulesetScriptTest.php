@@ -188,3 +188,166 @@ it('says a run refused before it started was refused, instead of finding nothing
         ->and($process->getErrorOutput())->toContain('never started')->toContain('startup_failure')
         ->not->toContain('nothing to require');
 })->skipOnWindows();
+
+/*
+ * --checks NAME: the required checks named by hand, for a repository whose Actions cannot run
+ * (billing, quota) and so has no pull request that ran green.
+ *
+ * Nothing about a pull request is read. What stands in for the evidence is the default branch's
+ * own workflows: a name is accepted only when a job there can render it, in a workflow that
+ * reports on pull requests, so a typo or a deleted job cannot become a required check that
+ * nothing ever produces and that no pull request can then merge past.
+ */
+function runBranchRulesetChecks(array $workflows, array $args, bool $listed = true): array
+{
+    $bin = sys_get_temp_dir() . '/branch-ruleset-checks-' . bin2hex(random_bytes(6));
+    mkdir($bin, 0o755, true);
+    $log = $bin . '/calls.log';
+
+    $listing = [];
+    $answers = ['api repos/acme/widget' => ['default_branch' => 'main']];
+    foreach ($workflows as $file => $yaml) {
+        $listing[] = ['name' => $file, 'path' => '.github/workflows/' . $file, 'type' => 'file'];
+        $answers['api repos/acme/widget/contents/.github/workflows/' . $file . '?ref=main'] = ['content' => base64_encode($yaml)];
+    }
+    if ($listed) {
+        $answers['api repos/acme/widget/contents/.github/workflows?ref=main'] = $listing;
+    }
+
+    $cases = '';
+    foreach ($answers as $call => $answer) {
+        $file = $bin . '/' . md5($call) . '.json';
+        file_put_contents($file, json_encode($answer, JSON_THROW_ON_ERROR));
+        $cases .= sprintf("  %s) cat %s ;;\n", escapeshellarg($call), escapeshellarg($file));
+    }
+    file_put_contents($bin . '/gh', sprintf(
+        "#!/usr/bin/env bash\necho \"gh \$*\" >> %s\ncase \"\$*\" in\n%s  *) echo \"gh: Not Found (HTTP 404)\" >&2; exit 1 ;;\nesac\n",
+        escapeshellarg($log),
+        $cases,
+    ));
+    chmod($bin . '/gh', 0o755);
+
+    $process = new Process(['python3', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', 'acme/widget', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process->run();
+
+    return [$process, is_file($log) ? (string) file_get_contents($log) : ''];
+}
+
+const CHECKS_WORKFLOW = <<<'YAML'
+    name: Tests
+    on:
+      pull_request:
+    jobs:
+      pest:
+        name: PHP ${{ matrix.php }} - ${{ matrix.os }}
+        runs-on: ${{ matrix.os }}
+        steps:
+          - run: vendor/bin/pest
+      static:
+        name: Static analysis
+        runs-on: ubuntu-latest
+        steps:
+          - run: vendor/bin/phpstan
+      next:
+        name: Next PHP
+        runs-on: ubuntu-latest
+        continue-on-error: true
+        steps:
+          - run: vendor/bin/pest
+      leg:
+        name: Leg ${{ matrix.php }}
+        runs-on: ubuntu-latest
+        continue-on-error: ${{ matrix.php == '8.6' }}
+        steps:
+          - run: vendor/bin/pest
+    YAML;
+
+it('requires exactly the checks it is given, without asking GitHub for a pull request', function (): void {
+    [$process, $calls] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analysis', '--checks', 'PHP 8.5 - ubuntu-latest']);
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+        ->and($process->getOutput())->toContain('2 required check(s) named by hand')
+        ->and($process->getOutput())->toContain('require        Static analysis')
+        ->and($process->getOutput())->toContain('require        PHP 8.5 - ubuntu-latest')
+        ->and($process->getOutput())->toContain('"integration_id": 15368')
+        ->and($calls)->not->toContain('pr view')
+        ->and($calls)->not->toContain('actions/runs');
+})->skipOnWindows();
+
+it('says how many workflows it read, so a listing that found nothing cannot pass', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analysis']);
+
+    expect($process->getOutput())->toContain('read 1 workflow(s) on main');
+})->skipOnWindows();
+
+it('counts a name given twice once', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analysis', '--checks', 'Static analysis']);
+
+    expect($process->getOutput())->toContain('1 required check(s) named by hand');
+})->skipOnWindows();
+
+it('refuses a name no job can render, since nothing would ever report it', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analyis']);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain("no job on main renders 'Static analyis'")
+        ->and($process->getOutput())->not->toContain('Dry run');
+})->skipOnWindows();
+
+it('refuses a job in a workflow with a path filter, which never reports on some pull requests', function (): void {
+    $filtered = "name: Docs\non:\n  pull_request:\n    paths: ['docs/**']\njobs:\n  lint:\n    name: Docs lint\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n";
+    [$process] = runBranchRulesetChecks(['docs.yml' => $filtered], ['--checks', 'Docs lint']);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('path filter');
+})->skipOnWindows();
+
+it('refuses a job in a workflow that does not run on pull requests', function (): void {
+    $weekly = "name: Weekly\non:\n  schedule:\n    - cron: '0 0 * * 1'\njobs:\n  full:\n    name: Full matrix\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n";
+    [$process] = runBranchRulesetChecks(['weekly.yml' => $weekly], ['--checks', 'Full matrix']);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('does not run on pull requests');
+})->skipOnWindows();
+
+it('refuses a job that is always allowed to fail', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Next PHP']);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('continue-on-error: true');
+})->skipOnWindows();
+
+it('accepts a leg of a job whose continue-on-error is an expression, and says it could not judge it', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Leg 8.5']);
+
+    // Naming the leg is the person's judgement that this one gates; the script cannot read it.
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+        ->and($process->getOutput())->toContain("continue-on-error is an expression (\${{ matrix.php == '8.6' }})");
+})->skipOnWindows();
+
+it('refuses --checks together with --pr, since each says where the required set comes from', function (): void {
+    [$process, $calls] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analysis', '--pr', '7']);
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getErrorOutput())->toContain('--checks and --pr')
+        ->and($calls)->toBe('');
+})->skipOnWindows();
+
+it('refuses --checks with no name, or with a flag where the name should be', function (array $args): void {
+    [$process, $calls] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], $args);
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getErrorOutput())->toContain('--checks takes a check name')
+        ->and($calls)->toBe('');
+})->with([
+    'no value'       => [['--checks']],
+    'a flag instead' => [['--checks', '--apply']],
+    'empty'          => [['--checks', '']],
+])->skipOnWindows();
+
+it('refuses when the default branch has no workflows at all', function (): void {
+    [$process] = runBranchRulesetChecks([], ['--checks', 'Static analysis'], listed: false);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('no workflows on main');
+})->skipOnWindows();
