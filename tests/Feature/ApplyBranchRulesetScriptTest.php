@@ -351,3 +351,27 @@ it('refuses when the default branch has no workflows at all', function (): void 
     expect($process->getExitCode())->toBe(1)
         ->and($process->getErrorOutput())->toContain('no workflows on main');
 })->skipOnWindows();
+
+/*
+ * The admin bypass. The required set is only as available as Actions is, so a ruleset with no
+ * bypass turns an outage into a default branch nobody can merge to -- fixed only by deleting the
+ * protection. `pull_request` mode is the narrow form: it lets a pull request merge past checks
+ * that cannot report, and still refuses a direct push to the default branch.
+ */
+it('grants the repository admin role a bypass, so an Actions outage cannot strand the branch', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analysis']);
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+        ->and($process->getOutput())->toContain('"bypass_actors"')
+        ->toContain('"actor_type": "RepositoryRole"')
+        ->toContain('"actor_id": 5');
+})->skipOnWindows();
+
+it('grants it in pull_request mode only, so a direct push to the default branch is still refused', function (): void {
+    [$process] = runBranchRulesetChecks(['tests.yml' => CHECKS_WORKFLOW], ['--checks', 'Static analysis']);
+
+    // `always` would let the owner push straight to main, which is the rule this ruleset exists
+    // to hold. The bypass is for merging a pull request, not for skipping one.
+    expect($process->getOutput())->toContain('"bypass_mode": "pull_request"')
+        ->not->toContain('"bypass_mode": "always"');
+})->skipOnWindows();

@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The branch ruleset grants the repository admin role a bypass, in `pull_request` mode: a pull
+  request can be merged when its checks cannot report, and a direct push to the default branch is
+  still refused. Without it, an outage that stops checks reporting leaves the default branch
+  unmergeable by everyone, and the only way out is deleting the ruleset that is meant to protect
+  it. `laranail/username` reached that state on 2026-12-15, refusing an administrator's merge with
+  "7 of 7 required status checks are failing" while every Actions job on the account was refused
+  before running a step.
 - `scripts/apply-rulesets.sh` and `scripts/apply-branch-ruleset.py` refuse a `--pr` that is not a
   number, or has no value, with exit 2 before anything is written. A placeholder pasted as written
   (`--pr NUMBER`) used to reach `gh pr view NUMBER`, which reads it as a branch name, and the wrapper
