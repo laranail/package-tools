@@ -60,18 +60,4 @@ enum DoctorStatus: string
             self::Skip => 'gray',
         };
     }
-
-    /**
-     * @deprecated Use {@see color()} with `<fg=…>` markup. A raw escape sequence
-     *             ignores --no-ansi and leaks into piped output.
-     */
-    public function ansiColor(): string
-    {
-        return match ($this) {
-            self::Pass => "\033[32m",  // green
-            self::Warn => "\033[33m",  // yellow
-            self::Fail => "\033[31m",  // red
-            self::Skip => "\033[90m",  // grey
-        };
-    }
 }

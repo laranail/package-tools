@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `DoctorStatus::ansiColor()`, deprecated in 0.1.2 in favour of `color()` with `<fg=…>` markup, on the owner's
+  instruction. Its only caller in the opensource and clientwork trees was this package's own `DoctorServiceTest`,
+  whose two assertions now check `color()` instead. **Action on upgrade**: code calling it uses `color()` inside
+  `<fg=…>` markup, which `--no-ansi` and piped output drop, as a raw escape sequence did not.
 - `Support\RollbackGuard`, deprecated in 0.1.18, the release that introduced it, on the owner's
   instruction. It shipped in exactly one tag, `v0.1.18`. Measured across 245,761 PHP, Markdown, JSON and YAML
   files in the whole opensource and clientwork trees (vendor, node_modules, .git and caches pruned), the only references to it were its own test and
