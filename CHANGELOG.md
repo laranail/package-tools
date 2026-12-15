@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-15
+
 ### Changed -- `laravel/framework` floor raised to 13.46
 
 - `laravel/framework` now requires `^13.46`. Releases from 13.0.0 to 13.45.x are named by security
@@ -33,20 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `apply-tag-ruleset.py` or `apply-branch-ruleset.py`, a bare `python3` loads it and the script dies;
   under `-I` both run. `apply-branch-ruleset.py` still finds PyYAML, because a virtualenv interpreter
   resolves its own `site-packages` and `-I` does not touch that.
-
-### Added
-
-- `apply-branch-ruleset.py --checks NAME` (repeatable) names the required checks by hand, for a
-  repository whose Actions cannot run and so has no pull request that ran green. Each name must be
-  renderable by a job on the default branch, in a workflow that runs on pull requests and has no path
-  filter; `continue-on-error: true` is refused, and an expression is accepted and marked `NOT CHECKED`.
-  Refused together with `--pr`. See [repository rulesets](docs/tools/repository-rulesets.md).
-- `Testing\AssertsMigrationStandard::assertMigrationStandardIn()` holds a package's migrations to a
-  dated name, a `hasTable()` check before a create, a `hasColumn()` check before an add-column, and a
-  `down()`. Comments do not count as a check, the scan asserts a file floor, and an exemption needs a
-  reason and fails when stale. See [migration standard](docs/tools/migration-standard.md).
-
-### Fixed
 
 - `scripts/apply-rulesets.sh` reads `delete_branch_on_merge` back out of the API's own response and
   fails when it disagrees with what was asked for. It used to pipe the response to `/dev/null` and
@@ -75,6 +63,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   require".
 - `scripts/apply-branch-ruleset.py` imports PyYAML only when it reads a workflow, so its argument
   checks and GitHub errors report themselves on a Python without it.
+
+### Added
+
+- `apply-branch-ruleset.py --checks NAME` (repeatable) names the required checks by hand, for a
+  repository whose Actions cannot run and so has no pull request that ran green. Each name must be
+  renderable by a job on the default branch, in a workflow that runs on pull requests and has no path
+  filter; `continue-on-error: true` is refused, and an expression is accepted and marked `NOT CHECKED`.
+  Refused together with `--pr`. See [repository rulesets](docs/tools/repository-rulesets.md).
+- `Testing\AssertsMigrationStandard::assertMigrationStandardIn()` holds a package's migrations to a
+  dated name, a `hasTable()` check before a create, a `hasColumn()` check before an add-column, and a
+  `down()`. Comments do not count as a check, the scan asserts a file floor, and an exemption needs a
+  reason and fails when stale. See [migration standard](docs/tools/migration-standard.md).
 
 ### Removed
 
