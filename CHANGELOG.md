@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The README sent vulnerability reports to `opensource@simtabi.com`, the community inbox. It now names
+  `security@simtabi.com`, the address `SECURITY.md` already used.
 - The branch ruleset grants the repository admin role a bypass, in `pull_request` mode: a pull
   request can be merged when its checks cannot report, and a direct push to the default branch is
   still refused. Without it, an outage that stops checks reporting leaves the default branch
