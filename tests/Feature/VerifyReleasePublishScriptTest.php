@@ -27,7 +27,13 @@ function runReleasePublish(string $workflow, string $name = 'release.yml', ?stri
         file_put_contents($repo . '/.github/workflows/' . $name, $workflow);
     }
 
-    $process = new Process(['python3', $script ?? $root . '/scripts/verify-release-publish.py', $repo]);
+    // -I keeps the child from importing modules out of the script's own directory or the working
+    // directory. Without it a file named after a stdlib module, sitting beside the script, is
+    // imported instead of the stdlib: a stray enum.py in the shared temp directory made `import re`
+    // fail here on 2026-12-15, so the script crashed before printing and the controls test read as
+    // a broken matcher. The script imports only re, sys and pathlib, so it needs nothing from the
+    // environment that -I removes.
+    $process = new Process(['python3', '-I', $script ?? $root . '/scripts/verify-release-publish.py', $repo]);
     $process->run();
 
     return $process;
@@ -128,7 +134,7 @@ it('counts every workflow file, not only the ones holding a command', function (
         releaseStep('gh release edit "$TAG" --draft=false --notes-file body.md'),
     );
 
-    $process = new Process(['python3', $root . '/scripts/verify-release-publish.py', $repo]);
+    $process = new Process(['python3', '-I', $root . '/scripts/verify-release-publish.py', $repo]);
     $process->run();
 
     expect($process->getExitCode())->toBe(0)
@@ -140,7 +146,11 @@ it('fails on its own controls when the matcher stops matching', function (): voi
     // broken matcher would report the estate clean. Sabotage the pattern in a copy and the controls
     // must refuse to report anything -- and must say the matcher, not the repository, is at fault.
     $root = dirname(__DIR__, 2);
-    $sabotaged = sys_get_temp_dir() . '/verify-release-publish-broken-' . bin2hex(random_bytes(6)) . '.py';
+    // Its own directory, not the shared temp root: whatever else is lying about in there would
+    // otherwise be importable from beside the copy.
+    $sabotageDir = sys_get_temp_dir() . '/verify-release-publish-broken-' . bin2hex(random_bytes(6));
+    mkdir($sabotageDir, 0o755, true);
+    $sabotaged = $sabotageDir . '/verify-release-publish.py';
     $source = (string) file_get_contents($root . '/scripts/verify-release-publish.py');
     $broken = str_replace('r"gh release edit[^\n]*"', 'r"gh release editx[^\n]*"', $source);
 
