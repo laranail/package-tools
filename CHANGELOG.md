@@ -13,6 +13,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advisories published on 2026-11-17, 2026-11-24, 2026-12-02 and 2026-12-09, and Composer's security
   blocking refuses them, so no installation could resolve to them anyway; the constraint now says so.
 
+### Fixed
+
+- The script tests run `python3 -I`, so a child cannot import a module out of the script's own
+  directory or the working directory. `VerifyReleasePublishScriptTest`'s controls case writes a
+  sabotaged copy of `verify-release-publish.py` into the temp directory and runs it from there; a
+  stray `enum.py` left in that shared directory was imported in place of the stdlib's, so `import re`
+  failed, the script died before printing anything, and the case read as a broken matcher on a
+  correct script. The copy now also gets a directory of its own. The script itself is unchanged, and
+  the case still fails when the control reporting is removed.
+- `VerifyReleasePublishScriptTest` removes the temp directories and script copies it creates. Each
+  run had been leaving ten `release-publish-*` repositories and a sabotaged copy of the script
+  behind: 424 directories and 36 copies had built up in the shared temp directory, which is the same
+  directory whose contents broke the controls case, so the leak and the failure share a cause.
+- Every script test runs its python with `-I`, not only the release-publish ones: 10 further
+  invocations across `ApplyBranchRulesetScriptTest`, `ApplyTagRulesetScriptTest`,
+  `ResetReleaseTagsScriptTest`, `VerifyActionPinsFormTest`, `VerifyCredentialGuardCopiesScriptTest`
+  and `VerifyTraitCopiesScriptTest`. With a module named after a stdlib one planted beside a copy of
+  `apply-tag-ruleset.py` or `apply-branch-ruleset.py`, a bare `python3` loads it and the script dies;
+  under `-I` both run. `apply-branch-ruleset.py` still finds PyYAML, because a virtualenv interpreter
+  resolves its own `site-packages` and `-I` does not touch that.
+
 ### Added
 
 - `apply-branch-ruleset.py --checks NAME` (repeatable) names the required checks by hand, for a

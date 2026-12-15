@@ -36,6 +36,7 @@ function runTraitCopies(string $consumerTrait): Process
 {
     $process = new Process([
         'python3',
+        '-I',
         dirname(__DIR__, 2) . '/scripts/verify-trait-copies.py',
         '--from-checkout',
         traitCopiesTree($consumerTrait),

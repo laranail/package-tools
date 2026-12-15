@@ -17,17 +17,64 @@ use Symfony\Component\Process\Process;
  * estate clean. That is why the script runs built-in controls every time, and why the last test
  * here sabotages the matcher in a copy of the script and demands the controls catch it.
  */
+/**
+ * Every temp path a case here creates, so afterEach can take them away again. Each run used to
+ * leave its repository and its sabotaged copy of the script behind: 35 verify-release-publish-broken-*.py
+ * files and their repositories had accumulated in the shared temp directory by 2026-12-15, and a
+ * file left in that directory is what broke the controls case in the first place.
+ *
+ * @return list<string>
+ */
+function releasePublishTempPaths(?string $add = null): array
+{
+    static $paths = [];
+
+    if ($add !== null) {
+        $paths[] = $add;
+
+        return $paths;
+    }
+
+    [$all, $paths] = [$paths, []];
+
+    return $all;
+}
+
+function removeReleasePublishPath(string $path): void
+{
+    if (is_dir($path)) {
+        array_map(removeReleasePublishPath(...), glob($path . '/*') ?: []);
+        array_map(removeReleasePublishPath(...), glob($path . '/.[!.]*') ?: []);
+        @rmdir($path);
+
+        return;
+    }
+
+    @unlink($path);
+}
+
+afterEach(function (): void {
+    array_map(removeReleasePublishPath(...), releasePublishTempPaths());
+});
+
 function runReleasePublish(string $workflow, string $name = 'release.yml', ?string $script = null): Process
 {
     $root = dirname(__DIR__, 2);
     $repo = sys_get_temp_dir() . '/release-publish-' . bin2hex(random_bytes(6));
+    releasePublishTempPaths($repo);
     mkdir($repo . '/.github/workflows', 0o755, true);
 
     if ($workflow !== '') {
         file_put_contents($repo . '/.github/workflows/' . $name, $workflow);
     }
 
-    $process = new Process(['python3', $script ?? $root . '/scripts/verify-release-publish.py', $repo]);
+    // -I keeps the child from importing modules out of the script's own directory or the working
+    // directory. Without it a file named after a stdlib module, sitting beside the script, is
+    // imported instead of the stdlib: a stray enum.py in the shared temp directory made `import re`
+    // fail here on 2026-12-15, so the script crashed before printing and the controls test read as
+    // a broken matcher. The script imports only re, sys and pathlib, so it needs nothing from the
+    // environment that -I removes.
+    $process = new Process(['python3', '-I', $script ?? $root . '/scripts/verify-release-publish.py', $repo]);
     $process->run();
 
     return $process;
@@ -121,6 +168,7 @@ it('refuses to report a clean repository when the workflows directory is empty',
 it('counts every workflow file, not only the ones holding a command', function (): void {
     $root = dirname(__DIR__, 2);
     $repo = sys_get_temp_dir() . '/release-publish-' . bin2hex(random_bytes(6));
+    releasePublishTempPaths($repo);
     mkdir($repo . '/.github/workflows', 0o755, true);
     file_put_contents($repo . '/.github/workflows/ci.yml', "jobs:\n  a:\n    steps: []\n");
     file_put_contents(
@@ -128,7 +176,7 @@ it('counts every workflow file, not only the ones holding a command', function (
         releaseStep('gh release edit "$TAG" --draft=false --notes-file body.md'),
     );
 
-    $process = new Process(['python3', $root . '/scripts/verify-release-publish.py', $repo]);
+    $process = new Process(['python3', '-I', $root . '/scripts/verify-release-publish.py', $repo]);
     $process->run();
 
     expect($process->getExitCode())->toBe(0)
@@ -140,7 +188,12 @@ it('fails on its own controls when the matcher stops matching', function (): voi
     // broken matcher would report the estate clean. Sabotage the pattern in a copy and the controls
     // must refuse to report anything -- and must say the matcher, not the repository, is at fault.
     $root = dirname(__DIR__, 2);
-    $sabotaged = sys_get_temp_dir() . '/verify-release-publish-broken-' . bin2hex(random_bytes(6)) . '.py';
+    // Its own directory, not the shared temp root: whatever else is lying about in there would
+    // otherwise be importable from beside the copy.
+    $sabotageDir = sys_get_temp_dir() . '/verify-release-publish-broken-' . bin2hex(random_bytes(6));
+    releasePublishTempPaths($sabotageDir);
+    mkdir($sabotageDir, 0o755, true);
+    $sabotaged = $sabotageDir . '/verify-release-publish.py';
     $source = (string) file_get_contents($root . '/scripts/verify-release-publish.py');
     $broken = str_replace('r"gh release edit[^\n]*"', 'r"gh release editx[^\n]*"', $source);
 

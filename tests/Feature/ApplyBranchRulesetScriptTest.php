@@ -39,7 +39,7 @@ function runBranchRuleset(string $workflow, array $jobs, array $run = []): Proce
     file_put_contents($bin . '/gh', "#!/usr/bin/env bash\ncase \"\$*\" in\n{$cases}  *) echo \"unexpected gh \$*\" >&2; exit 1 ;;\nesac\n");
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', $root . '/scripts/apply-branch-ruleset.py', 'acme/widget', '--pr', '7'], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process(['python3', '-I', $root . '/scripts/apply-branch-ruleset.py', 'acme/widget', '--pr', '7'], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return $process;
@@ -121,7 +121,7 @@ function runBranchRulesetArguments(array $args): array
     file_put_contents($bin . '/gh', sprintf("#!/usr/bin/env bash\necho \"gh \$*\" >> %s\necho \"unexpected gh \$*\" >&2\nexit 1\n", escapeshellarg($log)));
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process(['python3', '-I', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return [$process, is_file($log) ? (string) file_get_contents($log) : ''];
@@ -227,7 +227,7 @@ function runBranchRulesetChecks(array $workflows, array $args, bool $listed = tr
     ));
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', 'acme/widget', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process(['python3', '-I', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', 'acme/widget', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return [$process, is_file($log) ? (string) file_get_contents($log) : ''];

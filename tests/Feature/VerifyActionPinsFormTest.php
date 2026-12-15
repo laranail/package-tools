@@ -21,7 +21,7 @@ function runActionPinsForm(string $workflow, string $name = 'ci.yml'): Process
     }
 
     $process = new Process(
-        ['python3', $root . '/scripts/verify-action-pins.py', $repo],
+        ['python3', '-I', $root . '/scripts/verify-action-pins.py', $repo],
         null,
         ['PATH' => $root . '/tests/fixtures/gh-unavailable' . PATH_SEPARATOR . getenv('PATH')],
     );
@@ -141,7 +141,7 @@ it('counts the repository\'s workflow files, not the last pin\'s', function (): 
     }
 
     $process = new Process(
-        ['python3', $root . '/scripts/verify-action-pins.py', $repo],
+        ['python3', '-I', $root . '/scripts/verify-action-pins.py', $repo],
         null,
         ['PATH' => $root . '/tests/fixtures/gh-unavailable' . PATH_SEPARATOR . getenv('PATH')],
     );

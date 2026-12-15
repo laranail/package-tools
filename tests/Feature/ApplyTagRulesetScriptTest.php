@@ -30,7 +30,7 @@ function runTagRuleset(array $args, string $listing = '[]', int $listingExit = 0
         SH, escapeshellarg($log), $listingExit, escapeshellarg($bin . '/listing.json')));
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', $root . '/scripts/apply-tag-ruleset.py', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process(['python3', '-I', $root . '/scripts/apply-tag-ruleset.py', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return [$process, is_file($log) ? (string) file_get_contents($log) : ''];
