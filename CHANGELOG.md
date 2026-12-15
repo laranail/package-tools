@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `v0.1.19` GitHub release has no `package-tools.cdx.json` SBOM asset. Its Release workflow run was
+  refused before any step ran, because the GitHub account was billing-locked, and the release was then
+  published without the SBOM. GitHub does not accept assets on a published release once immutable
+  releases are on, so the file cannot be added afterwards, and deleting the release would retire the
+  `v0.1.19` tag name for good. The code, tag and release notes are complete; only the SBOM is missing,
+  and `v0.1.20` carries it again once the Release workflow can run.
+
 ## [0.1.19] - 2026-12-15
 
 ### Changed -- `laravel/framework` floor raised to 13.46
