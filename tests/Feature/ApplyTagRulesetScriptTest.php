@@ -90,14 +90,14 @@ it('applies both rulesets through one entry point that refuses a missing reposit
     $process->run();
 
     expect($process->getExitCode())->toBe(2)
-        ->and($process->getErrorOutput())->toContain('apply-rulesets.sh OWNER/REPO [--pr NUMBER] [--keep-branches] [--apply]');
+        ->and($process->getErrorOutput())->toContain('apply-rulesets.sh OWNER/REPO [--pr NUMBER | --checks NAME ...] [--keep-branches] [--apply]');
 })->skipOnWindows();
 
 /*
  * The wrapper's own work is the delete_branch_on_merge setting. A stub virtualenv stands in for
  * the two ruleset scripts (tested above and in their own right), so only the wrapper's calls run.
  */
-function runRulesetsWrapper(array $args): array
+function runRulesetsWrapper(array $args, array $env = []): array
 {
     $bin = sys_get_temp_dir() . '/rulesets-wrapper-' . bin2hex(random_bytes(6));
     mkdir($bin . '/venv/bin', 0o755, true);
@@ -112,6 +112,7 @@ function runRulesetsWrapper(array $args): array
         #!/usr/bin/env bash
         [ "$1" = -c ] && exit 0
         echo "python $(basename "$1") ${*:2}" >> %s
+        case " ${FAIL_SCRIPTS:-} " in *" $(basename "$1") "*) exit 3 ;; esac
         SH, escapeshellarg($log)));
     chmod($bin . '/gh', 0o755);
     chmod($bin . '/venv/bin/python', 0o755);
@@ -119,6 +120,7 @@ function runRulesetsWrapper(array $args): array
     $process = new Process(['bash', dirname(__DIR__, 2) . '/scripts/apply-rulesets.sh', ...$args], null, [
         'PATH'                => $bin . ':' . getenv('PATH'),
         'APPLY_RULESETS_VENV' => $bin . '/venv',
+        ...$env,
     ]);
     $process->run();
 
@@ -150,4 +152,53 @@ it('only says what it would set on a dry run', function (): void {
         ->and($process->getOutput())->toContain('would set delete_branch_on_merge=true (dry run)')
         ->and($calls)->not->toContain('gh ')
         ->toContain('python apply-branch-ruleset.py acme/widget --pr 12');
+})->skipOnWindows();
+
+it('refuses a --pr that is not a number before it changes the repository', function (string $value): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--pr', $value, '--apply']);
+
+    // The repository setting used to be written first, so a bad --pr left it changed and printed
+    // a traceback after the success line.
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getErrorOutput())->toContain('--pr takes a pull request number')
+        ->and($calls)->toBe('');
+})->with(['placeholder' => 'NUMBER', 'longer placeholder' => 'REAL_NUMBER', 'empty' => ''])->skipOnWindows();
+
+it('refuses a trailing --pr with no value, also before any write', function (): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--apply', '--pr']);
+
+    expect($process->getExitCode())->toBe(2)
+        ->and($process->getErrorOutput())->toContain('--pr takes a pull request number')
+        ->and($calls)->toBe('');
+})->skipOnWindows();
+
+it('passes a real --pr number through to the branch script', function (): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--pr', '12', '--apply']);
+
+    expect($process->getExitCode())->toBe(0)
+        ->and($calls)->toContain('python apply-branch-ruleset.py acme/widget --pr 12 --apply');
+})->skipOnWindows();
+
+it('still applies the tag ruleset when the branch ruleset fails, and exits with the failure', function (): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--apply'], ['FAIL_SCRIPTS' => 'apply-branch-ruleset.py']);
+
+    // The two rulesets are independent: no green pull request is needed to protect release tags.
+    expect($process->getExitCode())->toBe(3)
+        ->and($calls)->toContain('python apply-branch-ruleset.py acme/widget --apply')
+        ->toContain('python apply-tag-ruleset.py acme/widget --apply')
+        ->and($process->getErrorOutput())->toContain('branch ruleset exit 3, tag ruleset exit 0');
+})->skipOnWindows();
+
+it('exits with the tag failure when only the tag ruleset fails', function (): void {
+    [$process] = runRulesetsWrapper(['acme/widget', '--apply'], ['FAIL_SCRIPTS' => 'apply-tag-ruleset.py']);
+
+    expect($process->getExitCode())->toBe(3)
+        ->and($process->getErrorOutput())->toContain('branch ruleset exit 0, tag ruleset exit 3');
+})->skipOnWindows();
+
+it('passes --checks and its name through to the branch script', function (): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--checks', 'Static analysis', '--apply']);
+
+    expect($process->getExitCode())->toBe(0)
+        ->and($calls)->toContain('python apply-branch-ruleset.py acme/widget --checks Static analysis --apply');
 })->skipOnWindows();

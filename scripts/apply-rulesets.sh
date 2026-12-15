@@ -5,9 +5,11 @@
 # delete_branch_on_merge, so a branch is deleted once its pull request merges.
 #
 # Usage:
-#   apply-rulesets.sh OWNER/REPO [--pr NUMBER] [--keep-branches] [--apply]
+#   apply-rulesets.sh OWNER/REPO [--pr NUMBER | --checks NAME ...] [--keep-branches] [--apply]
 #
-# Dry run by default. Runs from any directory. Re-running with --apply updates both
+# --checks NAME names a required check by hand when no pull request can run green (see
+# apply-branch-ruleset.py); repeat it per check. --pr takes the digits of a pull request, for example --pr 123; any other word is refused
+# before anything is written. Dry run by default. Runs from any directory. Re-running with --apply updates both
 # rulesets in place, which is how the required checks are refreshed after a workflow
 # is added or renamed. --keep-branches sets delete_branch_on_merge to false instead.
 # A pull request can only merge once its required checks pass, so a branch is deleted
@@ -29,13 +31,27 @@ repo="$1"
 apply=0
 delete_on_merge=true
 branch_args=()
+expect_pr=0
 for arg in "$@"; do
+  if [ "$expect_pr" -eq 1 ]; then
+    # Checked here, before any write: gh reads any other word as a branch name, and the
+    # repository setting below would already have been changed by the time that failed.
+    case "$arg" in
+      ''|*[!0-9]*) echo "--pr takes a pull request number, got '${arg}'." >&2; exit 2 ;;
+    esac
+    expect_pr=0
+  fi
   case "$arg" in
+    --pr) expect_pr=1; branch_args+=("$arg") ;;
     --keep-branches) delete_on_merge=false ;;
     --apply) apply=1; branch_args+=("$arg") ;;
     *) branch_args+=("$arg") ;;
   esac
 done
+if [ "$expect_pr" -eq 1 ]; then
+  echo "--pr takes a pull request number, got nothing." >&2
+  exit 2
+fi
 
 # The repository setting first: it is not a ruleset, so it also works on a free-plan
 # private repository, where the ruleset scripts stop with exit 3.
@@ -53,9 +69,19 @@ if ! "$venv/bin/python" -c 'import yaml' 2>/dev/null; then
   "$venv/bin/pip" install --quiet --disable-pip-version-check pyyaml
 fi
 
-"$venv/bin/python" "$here/apply-branch-ruleset.py" "${branch_args[@]}"
+# The two rulesets are independent: the branch one needs a pull request that ran green, the tag
+# one needs nothing. A failure of the first must not skip the second, so each exit status is kept
+# and the first failure becomes this script's own.
+branch_rc=0
+"$venv/bin/python" "$here/apply-branch-ruleset.py" "${branch_args[@]}" || branch_rc=$?
 
 # The tag script takes no --pr; pass only the repository and --apply.
 tag_args=("$repo")
 [ "$apply" -eq 1 ] && tag_args+=("--apply")
-"$venv/bin/python" "$here/apply-tag-ruleset.py" "${tag_args[@]}"
+tag_rc=0
+"$venv/bin/python" "$here/apply-tag-ruleset.py" "${tag_args[@]}" || tag_rc=$?
+
+if [ "$branch_rc" -ne 0 ] || [ "$tag_rc" -ne 0 ]; then
+  echo "${repo}: branch ruleset exit ${branch_rc}, tag ruleset exit ${tag_rc}." >&2
+  exit $(( branch_rc != 0 ? branch_rc : tag_rc ))
+fi
