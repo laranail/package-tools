@@ -63,7 +63,7 @@ function runResetTags(array $args, ?array $fixture = null, string $failOn = ''):
         PY);
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', $root . '/scripts/reset-release-tags.py', ...$args], null, [
+    $process = new Process(['python3', '-I', $root . '/scripts/reset-release-tags.py', ...$args], null, [
         'PATH'           => $bin . ':' . getenv('PATH'),
         'PACKAGIST_BASE' => 'file://' . $bin . '/packagist',
         'FAKE_GH_FAIL'   => $failOn,

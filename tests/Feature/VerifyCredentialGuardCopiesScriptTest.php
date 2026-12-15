@@ -27,7 +27,7 @@ function guardCopiesTree(array $repos): string
 
 function runGuardCopies(array $repos): Process
 {
-    $process = new Process(['python3', dirname(__DIR__, 2) . '/scripts/verify-credential-guard-copies.py', '--from-checkout', guardCopiesTree($repos)]);
+    $process = new Process(['python3', '-I', dirname(__DIR__, 2) . '/scripts/verify-credential-guard-copies.py', '--from-checkout', guardCopiesTree($repos)]);
     $process->run();
 
     return $process;
@@ -69,7 +69,7 @@ it('refuses to pass when it inspected nothing', function (): void {
     $root = sys_get_temp_dir() . '/guard-copies-empty-' . bin2hex(random_bytes(5));
     mkdir($root);
 
-    $process = new Process(['python3', dirname(__DIR__, 2) . '/scripts/verify-credential-guard-copies.py', '--from-checkout', $root]);
+    $process = new Process(['python3', '-I', dirname(__DIR__, 2) . '/scripts/verify-credential-guard-copies.py', '--from-checkout', $root]);
     $process->run();
 
     expect($process->getExitCode())->toBe(1)

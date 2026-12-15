@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run had been leaving ten `release-publish-*` repositories and a sabotaged copy of the script
   behind: 424 directories and 36 copies had built up in the shared temp directory, which is the same
   directory whose contents broke the controls case, so the leak and the failure share a cause.
+- Every script test runs its python with `-I`, not only the release-publish ones: 10 further
+  invocations across `ApplyBranchRulesetScriptTest`, `ApplyTagRulesetScriptTest`,
+  `ResetReleaseTagsScriptTest`, `VerifyActionPinsFormTest`, `VerifyCredentialGuardCopiesScriptTest`
+  and `VerifyTraitCopiesScriptTest`. With a module named after a stdlib one planted beside a copy of
+  `apply-tag-ruleset.py` or `apply-branch-ruleset.py`, a bare `python3` loads it and the script dies;
+  under `-I` both run. `apply-branch-ruleset.py` still finds PyYAML, because a virtualenv interpreter
+  resolves its own `site-packages` and `-I` does not touch that.
 
 ### Added
 
