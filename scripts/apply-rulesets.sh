@@ -56,8 +56,16 @@ fi
 # The repository setting first: it is not a ruleset, so it also works on a free-plan
 # private repository, where the ruleset scripts stop with exit 3.
 if [ "$apply" -eq 1 ]; then
-  gh api -X PATCH "repos/${repo}" -F "delete_branch_on_merge=${delete_on_merge}" --jq '.delete_branch_on_merge' >/dev/null
-  echo "${repo}: delete_branch_on_merge=${delete_on_merge}"
+  # Read the value back out of the API's own response rather than echoing the one we asked for.
+  # A PATCH that is accepted and does not take effect is indistinguishable from one that works if
+  # the script reports its own intent: laranail/password printed delete_branch_on_merge=true here
+  # on 2026-12-15 while the setting read back false, and nothing failed.
+  got=$(gh api -X PATCH "repos/${repo}" -F "delete_branch_on_merge=${delete_on_merge}" --jq '.delete_branch_on_merge')
+  if [ "$got" != "${delete_on_merge}" ]; then
+    echo "${repo}: asked for delete_branch_on_merge=${delete_on_merge}, the API reports ${got:-no value}" >&2
+    exit 1
+  fi
+  echo "${repo}: delete_branch_on_merge=${got} (read back from the API)"
 else
   echo "${repo}: would set delete_branch_on_merge=${delete_on_merge} (dry run)"
 fi
