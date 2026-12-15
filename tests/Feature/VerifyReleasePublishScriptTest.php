@@ -17,10 +17,51 @@ use Symfony\Component\Process\Process;
  * estate clean. That is why the script runs built-in controls every time, and why the last test
  * here sabotages the matcher in a copy of the script and demands the controls catch it.
  */
+/**
+ * Every temp path a case here creates, so afterEach can take them away again. Each run used to
+ * leave its repository and its sabotaged copy of the script behind: 35 verify-release-publish-broken-*.py
+ * files and their repositories had accumulated in the shared temp directory by 2026-12-15, and a
+ * file left in that directory is what broke the controls case in the first place.
+ *
+ * @return list<string>
+ */
+function releasePublishTempPaths(?string $add = null): array
+{
+    static $paths = [];
+
+    if ($add !== null) {
+        $paths[] = $add;
+
+        return $paths;
+    }
+
+    [$all, $paths] = [$paths, []];
+
+    return $all;
+}
+
+function removeReleasePublishPath(string $path): void
+{
+    if (is_dir($path)) {
+        array_map(removeReleasePublishPath(...), glob($path . '/*') ?: []);
+        array_map(removeReleasePublishPath(...), glob($path . '/.[!.]*') ?: []);
+        @rmdir($path);
+
+        return;
+    }
+
+    @unlink($path);
+}
+
+afterEach(function (): void {
+    array_map(removeReleasePublishPath(...), releasePublishTempPaths());
+});
+
 function runReleasePublish(string $workflow, string $name = 'release.yml', ?string $script = null): Process
 {
     $root = dirname(__DIR__, 2);
     $repo = sys_get_temp_dir() . '/release-publish-' . bin2hex(random_bytes(6));
+    releasePublishTempPaths($repo);
     mkdir($repo . '/.github/workflows', 0o755, true);
 
     if ($workflow !== '') {
@@ -127,6 +168,7 @@ it('refuses to report a clean repository when the workflows directory is empty',
 it('counts every workflow file, not only the ones holding a command', function (): void {
     $root = dirname(__DIR__, 2);
     $repo = sys_get_temp_dir() . '/release-publish-' . bin2hex(random_bytes(6));
+    releasePublishTempPaths($repo);
     mkdir($repo . '/.github/workflows', 0o755, true);
     file_put_contents($repo . '/.github/workflows/ci.yml', "jobs:\n  a:\n    steps: []\n");
     file_put_contents(
@@ -149,6 +191,7 @@ it('fails on its own controls when the matcher stops matching', function (): voi
     // Its own directory, not the shared temp root: whatever else is lying about in there would
     // otherwise be importable from beside the copy.
     $sabotageDir = sys_get_temp_dir() . '/verify-release-publish-broken-' . bin2hex(random_bytes(6));
+    releasePublishTempPaths($sabotageDir);
     mkdir($sabotageDir, 0o755, true);
     $sabotaged = $sabotageDir . '/verify-release-publish.py';
     $source = (string) file_get_contents($root . '/scripts/verify-release-publish.py');
