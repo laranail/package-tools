@@ -154,8 +154,8 @@ final class DoctorServiceTest extends TestCase
         $this->assertSame('!', DoctorStatus::Warn->symbol());
         $this->assertSame('·', DoctorStatus::Skip->symbol());
 
-        $this->assertStringContainsString('32', DoctorStatus::Pass->ansiColor());
-        $this->assertStringContainsString('31', DoctorStatus::Fail->ansiColor());
+        $this->assertSame('green', DoctorStatus::Pass->color());
+        $this->assertSame('red', DoctorStatus::Fail->color());
     }
 
     public function test_doctor_result_factory_methods(): void

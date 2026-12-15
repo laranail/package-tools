@@ -158,7 +158,7 @@ backed enum:
 | `Fail` | `fail` | `✗` | red |
 | `Skip` | `skip` | `·` | grey |
 
-`symbol()` and `ansiColor()` back the TTY rendering.
+`symbol()` and `glyph()` give the status mark, and `color()` names its Symfony formatter colour for `<fg=…>` markup, which `--no-ansi` and piped output drop.
 
 ## Example check
 
