@@ -103,7 +103,6 @@ Hosted at **[opensource.simtabi.com/documentation/laranail/package-tools](https:
 - [Route name aliases](docs/tools/route-name-aliases.md) — deprecated bare route names that still resolve, and `has()` for them
 - [Resilience](docs/tools/resilience.md) — retries, backoff and circuit breaking
 - [Migration guard](docs/tools/migration-guard.md) — refusing a destructive migration step per operation, with no guard code in the migrations
-- [Rollback guard](docs/tools/rollback-guard.md) — the earlier rollback-only guard, deprecated in favour of the migration guard
 - [Runtime services](docs/tools/runtime-services.md) — the services the toolkit resolves at runtime
 - [Sbom](docs/tools/sbom.md) — provenance and SBOM generation
 - [Scheduling](docs/tools/scheduling.md) — declaring a command's cadence beside the command
