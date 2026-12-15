@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `scripts/apply-rulesets.sh` reads `delete_branch_on_merge` back out of the API's own response and
+  fails when it disagrees with what was asked for. It used to pipe the response to `/dev/null` and
+  echo its own intent, so a PATCH that was accepted and did not take effect reported success:
+  `laranail/password` printed `delete_branch_on_merge=true` on 2026-12-15 while the setting read
+  back `false`, and nothing failed. The successful line now says the value was read back.
+
 - The README sent vulnerability reports to `opensource@simtabi.com`, the community inbox. It now names
   `security@simtabi.com`, the address `SECURITY.md` already used.
 - The branch ruleset grants the repository admin role a bypass, in `pull_request` mode: a pull

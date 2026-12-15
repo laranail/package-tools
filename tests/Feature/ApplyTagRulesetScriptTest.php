@@ -103,9 +103,13 @@ function runRulesetsWrapper(array $args, array $env = []): array
     mkdir($bin . '/venv/bin', 0o755, true);
     $log = $bin . '/calls.log';
 
+    // The stub answers as the API does: a PATCH reports the value it stored. GH_REPORTS overrides
+    // that, so a test can make the API disagree with what was asked for.
     file_put_contents($bin . '/gh', sprintf(<<<'SH'
         #!/usr/bin/env bash
         echo "gh $*" >> %s
+        if [ -n "${GH_REPORTS:-}" ]; then echo "$GH_REPORTS"; exit 0; fi
+        for a in "$@"; do case "$a" in delete_branch_on_merge=*) echo "${a#*=}"; exit 0 ;; esac; done
         echo true
         SH, escapeshellarg($log)));
     file_put_contents($bin . '/venv/bin/python', sprintf(<<<'SH'
@@ -135,6 +139,24 @@ it('turns on delete_branch_on_merge by default when applying', function (): void
         ->and($calls)->toContain('gh api -X PATCH repos/acme/widget -F delete_branch_on_merge=true')
         ->toContain('python apply-branch-ruleset.py acme/widget --apply')
         ->toContain('python apply-tag-ruleset.py acme/widget --apply');
+})->skipOnWindows();
+
+it('fails when the API reports a delete_branch_on_merge it did not set', function (): void {
+    [$process, $calls] = runRulesetsWrapper(['acme/widget', '--apply'], ['GH_REPORTS' => 'false']);
+
+    // The script used to print the value it asked for, so a PATCH that was accepted and did not
+    // take effect read as success. laranail/password did exactly that on 2026-12-15.
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getErrorOutput())->toContain('asked for delete_branch_on_merge=true, the API reports false')
+        ->and($process->getOutput())->not->toContain('delete_branch_on_merge=true (read back')
+        ->and($calls)->not->toContain('apply-branch-ruleset.py');
+})->skipOnWindows();
+
+it('says the value it printed came from the API, not from its own intent', function (): void {
+    [$process] = runRulesetsWrapper(['acme/widget', '--apply']);
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+        ->and($process->getOutput())->toContain('acme/widget: delete_branch_on_merge=true (read back from the API)');
 })->skipOnWindows();
 
 it('turns delete_branch_on_merge off with --keep-branches, and passes the flag to neither script', function (): void {
