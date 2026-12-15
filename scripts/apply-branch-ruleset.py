@@ -50,6 +50,14 @@ goes through a pull request, CI tests the merge result, and on a one-maintainer
 repository the rebase churn buys nothing. Zero approvals, because a sole
 maintainer cannot approve their own pull request; conversation resolution is on.
 
+The repository's admin role keeps a bypass, in `pull_request` mode: the owner can
+merge a pull request whose checks cannot report, and still cannot push to the
+default branch directly. The required set is only as available as Actions is, so
+without this a billing lock or a GitHub incident leaves the default branch
+unmergeable by everyone, and the only way out is deleting the ruleset that is
+meant to protect it. That is a worse state than a merge the checks did not gate,
+because it is reached by accident and fixed by removing the protection.
+
 Dry run by default: prints the payload and what was excluded, changes nothing.
 `--apply` creates the ruleset, or updates it in place when one made by this
 script (or its predecessor) already exists, so re-running after adding a
@@ -85,6 +93,16 @@ NAME = "default branch: pull request and passing checks"
 # Rulesets this script replaces in place rather than stacking a second one beside.
 KNOWN_NAMES = {NAME, "main: pull requests only"}
 GITHUB_ACTIONS_APP = 15368
+
+# Repository role 5 is admin. The ruleset grants it a bypass in `pull_request` mode only, so the
+# owner can merge a pull request whose checks cannot report, and still cannot push to the default
+# branch directly. Without it, an outage that stops checks reporting at all leaves the default
+# branch unmergeable by everyone, and the only way out is deleting the ruleset that is meant to
+# protect it. Measured 2026-12-15: laranail/username, whose ruleset this script wrote, refused an
+# administrator's merge with "7 of 7 required status checks are failing" while every Actions job
+# on the account was refused before running a step. laranail/authkit and laranail/validation,
+# whose rulesets carry this bypass, merged the same day.
+REPOSITORY_ADMIN_ROLE = 5
 
 
 def load_yaml(text: str) -> object:
@@ -335,6 +353,9 @@ def payload(contexts: list[str]) -> dict:
         "target": "branch",
         "enforcement": "active",
         "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+        "bypass_actors": [
+            {"actor_id": REPOSITORY_ADMIN_ROLE, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"},
+        ],
         "rules": [
             {"type": "deletion"},
             {"type": "non_fast_forward"},
