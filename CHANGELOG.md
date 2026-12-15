@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed, the script died before printing anything, and the case read as a broken matcher on a
   correct script. The copy now also gets a directory of its own. The script itself is unchanged, and
   the case still fails when the control reporting is removed.
+- `VerifyReleasePublishScriptTest` removes the temp directories and script copies it creates. Each
+  run had been leaving ten `release-publish-*` repositories and a sabotaged copy of the script
+  behind: 424 directories and 36 copies had built up in the shared temp directory, which is the same
+  directory whose contents broke the controls case, so the leak and the failure share a cause.
 
 ### Added
 
