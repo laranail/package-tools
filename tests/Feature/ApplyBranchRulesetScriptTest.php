@@ -12,8 +12,99 @@ use Symfony\Component\Process\Process;
  * repository's default branch, the runs and jobs on its head, and the workflow as the default
  * branch has it), so the selection is checked without touching GitHub.
  */
+/**
+ * The interpreter the script runs under, chosen here rather than inherited from PATH.
+ *
+ * `scripts/apply-branch-ruleset.py` imports PyYAML, and the `python3` first on PATH may not
+ * have it. This file therefore used to pass or fail on the ambient environment: 28 passed with
+ * the venv apply-rulesets.sh builds first on PATH and 14 failed without it, for reasons that
+ * have nothing to do with the code under test. A guard whose verdict comes from the developer's
+ * PATH reports on the machine, not on the script.
+ *
+ * `-I` stays, so PYTHONPATH cannot stand in: an isolated interpreter ignores it, which is the
+ * whole point of running the script that way. A venv's own interpreter still finds its
+ * site-packages under `-I`, which is why the venv is the first candidate.
+ *
+ * Returns the interpreter and whether it can import yaml, so the cases that read a workflow can
+ * skip with a named reason while the argument-validation cases, which need no YAML at all, keep
+ * running either way.
+ *
+ * @return array{python: string, yaml: bool}
+ */
+function branchRulesetInterpreter(): array
+{
+    static $found = null;
+
+    if ($found !== null) {
+        return $found;
+    }
+
+    $home = getenv('HOME') ?: '';
+    $candidates = [];
+
+    // Where the wrapper installs PyYAML, rather than into the system Python. `APPLY_RULESETS_VENV`
+    // is the override docs/tools/repository-rulesets.md documents, so the test reads it too: a test
+    // that ignored it would disagree with the contract the wrapper publishes.
+    $roots = array_filter([
+        getenv('APPLY_RULESETS_VENV') ?: null,
+        $home !== '' ? $home . '/.local/share/py-ruleset' : null,
+    ]);
+
+    foreach ($roots as $root) {
+        if (is_file($venv = rtrim((string) $root, '/') . '/bin/python3')) {
+            $candidates[] = $venv;
+        }
+    }
+
+    $candidates[] = 'python3';
+
+    foreach ($candidates as $candidate) {
+        $probe = new Process([$candidate, '-I', '-c', 'import yaml']);
+        $probe->run();
+
+        if ($probe->isSuccessful()) {
+            return $found = ['python' => $candidate, 'yaml' => true];
+        }
+    }
+
+    return $found = ['python' => 'python3', 'yaml' => false];
+}
+
+/**
+ * Refuse to pretend a case ran when PyYAML is missing: skip locally, fail in CI.
+ *
+ * The split is deliberate, and it is the mitigation for what the seam above would otherwise
+ * arm. Before it, a machine without PyYAML turned these cases RED -- loud, and in CI the only
+ * thing that would ever say so. Skipping them everywhere would trade that for a green run with
+ * 20 of 28 cases quietly not run, which is the worse failure of the two: it reports success.
+ *
+ * So a developer's machine skips, because the ambient interpreter is not what this file is
+ * testing, and CI fails, because there the absence of PyYAML is a real gap in what ran and
+ * somebody should see it. No workflow currently installs PyYAML (measured across all 7 files in
+ * .github/workflows), so if a leg goes red here that is a true finding about that leg, surfaced
+ * rather than hidden.
+ */
+function branchRulesetRequiresYaml(): void
+{
+    if (branchRulesetInterpreter()['yaml']) {
+        return;
+    }
+
+    $message = 'No python3 here can import PyYAML, so the cases that read a workflow did not run. '
+        . 'Tried ~/.local/share/py-ruleset/bin/python3 and python3 on PATH; '
+        . 'scripts/apply-rulesets.sh builds the first one.';
+
+    if (getenv('CI') !== false) {
+        test()->fail($message . ' In CI this is a failure, not a skip: nothing else reports it.');
+    }
+
+    test()->markTestSkipped($message);
+}
+
 function runBranchRuleset(string $workflow, array $jobs, array $run = []): Process
 {
+    branchRulesetRequiresYaml();
+
     $root = dirname(__DIR__, 2);
     $bin = sys_get_temp_dir() . '/branch-ruleset-' . bin2hex(random_bytes(6));
     mkdir($bin, 0o755, true);
@@ -39,7 +130,7 @@ function runBranchRuleset(string $workflow, array $jobs, array $run = []): Proce
     file_put_contents($bin . '/gh', "#!/usr/bin/env bash\ncase \"\$*\" in\n{$cases}  *) echo \"unexpected gh \$*\" >&2; exit 1 ;;\nesac\n");
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', '-I', $root . '/scripts/apply-branch-ruleset.py', 'acme/widget', '--pr', '7'], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process([branchRulesetInterpreter()['python'], '-I', $root . '/scripts/apply-branch-ruleset.py', 'acme/widget', '--pr', '7'], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return $process;
@@ -121,7 +212,7 @@ function runBranchRulesetArguments(array $args): array
     file_put_contents($bin . '/gh', sprintf("#!/usr/bin/env bash\necho \"gh \$*\" >> %s\necho \"unexpected gh \$*\" >&2\nexit 1\n", escapeshellarg($log)));
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', '-I', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process([branchRulesetInterpreter()['python'], '-I', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return [$process, is_file($log) ? (string) file_get_contents($log) : ''];
@@ -200,6 +291,8 @@ it('says a run refused before it started was refused, instead of finding nothing
  */
 function runBranchRulesetChecks(array $workflows, array $args, bool $listed = true): array
 {
+    branchRulesetRequiresYaml();
+
     $bin = sys_get_temp_dir() . '/branch-ruleset-checks-' . bin2hex(random_bytes(6));
     mkdir($bin, 0o755, true);
     $log = $bin . '/calls.log';
@@ -227,7 +320,7 @@ function runBranchRulesetChecks(array $workflows, array $args, bool $listed = tr
     ));
     chmod($bin . '/gh', 0o755);
 
-    $process = new Process(['python3', '-I', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', 'acme/widget', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
+    $process = new Process([branchRulesetInterpreter()['python'], '-I', dirname(__DIR__, 2) . '/scripts/apply-branch-ruleset.py', 'acme/widget', ...$args], null, ['PATH' => $bin . ':' . getenv('PATH')]);
     $process->run();
 
     return [$process, is_file($log) ? (string) file_get_contents($log) : ''];
