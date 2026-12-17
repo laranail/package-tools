@@ -63,6 +63,13 @@ placeholders: zsh reads `<owner>` as a redirect and stops with `parse error near
   into `~/.local/share/py-ruleset` (override with `APPLY_RULESETS_VENV`), never into the system
   Python.
 - **The personal `gh` login.** The GitHub App token cannot manage rulesets.
+- **The tests find that environment themselves.** `ApplyBranchRulesetScriptTest` launches the script
+  through whichever interpreter can import PyYAML -- `APPLY_RULESETS_VENV` first, then
+  `~/.local/share/py-ruleset`, then `python3` -- rather than whatever happens to be first on `PATH`.
+  It used to report 28 passed or 14 failed on that difference alone. Where no interpreter has
+  PyYAML the 20 cases that read a workflow skip locally and **fail in CI**, because locally the
+  ambient interpreter is not what the file is testing, and in CI their absence is a real gap that
+  nothing else would report.
 - **Merged branches are deleted by default.** With `--apply` the wrapper also sets the
   repository's `delete_branch_on_merge` to `true`, so GitHub deletes a pull request's branch once
   it merges. Pass `--keep-branches` to set it to `false` instead. A dry run prints the value it
