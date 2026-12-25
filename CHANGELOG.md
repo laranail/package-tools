@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.20] - 2027-01-05
+
 ### Changed
 
+- The package's author address is now the community inbox, `opensource@simtabi.com`.
+- The issue form's security link now goes to `security@simtabi.com`, the disclosure address.
 - The `v0.1.19` GitHub release has no `package-tools.cdx.json` SBOM asset. Its Release workflow run was
   refused before any step ran, because the GitHub account was billing-locked, and the release was then
   published without the SBOM. GitHub does not accept assets on a published release once immutable
@@ -961,7 +965,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Initial public release.
 
-[Unreleased]: https://github.com/laranail/package-tools/compare/v0.1.17...HEAD
+[Unreleased]: https://github.com/laranail/package-tools/compare/v0.1.20...HEAD
+[0.1.20]: https://github.com/laranail/package-tools/compare/v0.1.19...v0.1.20
+[0.1.19]: https://github.com/laranail/package-tools/compare/v0.1.18...v0.1.19
 [0.1.18]: https://github.com/laranail/package-tools/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/laranail/package-tools/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/laranail/package-tools/compare/v0.1.15...v0.1.16
