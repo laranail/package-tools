@@ -165,7 +165,7 @@ trait TestsPackageNamespacing
                 $this->fail("Method '{$method}' does not exist on Package class");
             }
 
-            $actual = $package->$method();
+            $actual = $package->{$method}();
             $this->assertEquals(
                 $expected,
                 $actual,

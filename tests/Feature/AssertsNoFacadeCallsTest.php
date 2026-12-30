@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Contracts\Config\Repository;
 use PHPUnit\Framework\AssertionFailedError;
 use Simtabi\Laranail\Package\Tools\Testing\FacadeCalls;
 use Simtabi\Laranail\Package\Tools\Testing\AssertsNoFacadeCalls;
@@ -33,12 +38,12 @@ function facadeFixtureDir(array $files): string
 }
 
 it('reports a facade imported by name, by alias, and written fully qualified', function (): void {
-    expect(facadeFindings('namespace A; use Illuminate\Support\Facades\Cache; final class X { function f() { return Cache::get("k"); } }'))
+    expect(facadeFindings('namespace A; use ' . Cache::class . '; final class X { function f() { return Cache::get("k"); } }'))
         ->toBe(['facade Cache::'])
-        ->and(facadeFindings('namespace A; use Illuminate\Support\Facades\Config as Cfg; final class X { function f() { return Cfg::get("k"); } }'))
+        ->and(facadeFindings('namespace A; use ' . Config::class . ' as Cfg; final class X { function f() { return Cfg::get("k"); } }'))
         ->toBe(['facade Cfg::'])
-        ->and(facadeFindings('namespace A; final class X { function f() { return \Illuminate\Support\Facades\DB::table("t"); } }'))
-        ->toBe(['facade Illuminate\Support\Facades\DB::'])
+        ->and(facadeFindings('namespace A; final class X { function f() { return \\' . DB::class . '::table("t"); } }'))
+        ->toBe(['facade ' . DB::class . '::'])
         ->and(facadeFindings('namespace A; final class X { function f() { return \Cache::get("k"); } }'))
         ->toBe(['facade Cache::']);
 });
@@ -69,7 +74,7 @@ it('leaves alone what is not a facade or helper call', function (): void {
 });
 
 it('skips a facade class itself, and honours the exemption marker', function (): void {
-    expect(facadeFindings('namespace A; use Illuminate\Support\Facades\Facade; final class Thing extends Facade { protected static function getFacadeAccessor() { return app("x"); } }'))
+    expect(facadeFindings('namespace A; use ' . Facade::class . '; final class Thing extends Facade { protected static function getFacadeAccessor() { return app("x"); } }'))
         ->toBe([])
         ->and(facadeFindings("namespace A; final class X { function f() {\n// @facade-call-exempt: runs before the container exists\nreturn app('x'); } }"))
         ->toBe([]);
@@ -77,7 +82,7 @@ it('skips a facade class itself, and honours the exemption marker', function ():
 
 it('passes a clean tree, skips Providers, and counts what it scanned', function (): void {
     $dir = facadeFixtureDir([
-        'Clean.php'                      => 'namespace A; final class Clean { function f(\Illuminate\Contracts\Config\Repository $c) { return $c->get("x"); } }',
+        'Clean.php'                      => 'namespace A; final class Clean { function f(\\' . Repository::class . ' $c) { return $c->get("x"); } }',
         'Providers/AServiceProvider.php' => 'namespace A\Providers; final class AServiceProvider { function boot() { config("x"); } }',
     ]);
 
