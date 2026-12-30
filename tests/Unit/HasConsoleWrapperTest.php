@@ -212,7 +212,7 @@ class HasConsoleWrapperTest extends TestCase
             function () use (&$count): void {
                 $count++;
             },
-            function (): void {
+            function (): never {
                 throw new Exception('Error');
             },
             function () use (&$count): void {

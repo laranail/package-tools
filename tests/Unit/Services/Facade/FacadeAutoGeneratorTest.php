@@ -7,7 +7,9 @@ namespace Simtabi\Laranail\Package\Tools\Tests\Unit\Services\Facade;
 use ReflectionClass;
 use RuntimeException;
 use Orchestra\Testbench\TestCase;
+use Illuminate\Support\Facades\Facade;
 use Simtabi\Laranail\Package\Tools\Services\Facade\FacadeAutoGenerator;
+use Simtabi\Laranail\Package\Tools\Tests\Fixtures\Facade\Contracts\GreeterContract;
 
 final class FacadeAutoGeneratorTest extends TestCase
 {
@@ -50,7 +52,7 @@ final class FacadeAutoGeneratorTest extends TestCase
         $code = file_get_contents($this->outputDir . '/Greeter.php');
 
         $this->assertStringContainsString('namespace App\\Facades;', $code);
-        $this->assertStringContainsString('use Illuminate\\Support\\Facades\\Facade;', $code);
+        $this->assertStringContainsString('use ' . Facade::class . ';', $code);
         $this->assertStringContainsString('final class Greeter extends Facade', $code);
     }
 
@@ -60,7 +62,7 @@ final class FacadeAutoGeneratorTest extends TestCase
         $code = file_get_contents($this->outputDir . '/Greeter.php');
 
         $this->assertStringContainsString(
-            'return \\Simtabi\\Laranail\\Package\\Tools\\Tests\\Fixtures\\Facade\\Contracts\\GreeterContract::class;',
+            'return \\' . GreeterContract::class . '::class;',
             $code,
         );
     }

@@ -237,7 +237,7 @@ class HasLifecycleHooksTest extends TestCase
         $this->onAfterBoot(function ($pkg) use (&$executed): void {
             $executed[] = 'first';
         });
-        $this->onAfterBoot(function ($pkg): void {
+        $this->onAfterBoot(function ($pkg): never {
             throw new Exception('Test exception');
         });
         $this->onAfterBoot(function ($pkg) use (&$executed): void {
